@@ -423,23 +423,6 @@ select {
   color: var(--milk);
   z-index: 12;
 }
-.splash img {
-  height: 100dvh;
-  width: 100%;
-  object-fit: contain;
-}
-.splash {
-  animation: open 1.75s both;
-}
-@keyframes open {
-  75% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
 @media (max-width: 980px) {
   header {
     flex-wrap: wrap;
@@ -552,9 +535,6 @@ select {
     animation: none !important;
     transition: none !important;
   }
-  .splash {
-    display: none;
-  }
 }
 .plate {
   display: block;
@@ -586,4 +566,301 @@ select {
 }
 .dish h3 {
   font-size: 24px;
+}
+.splash {
+  text-align: center;
+  background: radial-gradient(ellipse at center, #821744, var(--ink) 65%);
+}
+.stove {
+  position: relative;
+  width: min(300px, 86vw);
+  aspect-ratio: 300/260;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  font-size: 86px;
+}
+.cooking + span {
+  display: none;
+}
+.splash button {
+  position: absolute;
+  bottom: 8vh;
+  left: 50%;
+  translate: -50% 0;
+  background: none;
+  color: var(--pink);
+}
+.splash h2 {
+  font-size: clamp(27px, 5vw, 52px);
+  font-style: italic;
+}
+.heat {
+  width: 160px;
+  height: 5px;
+  background: #fff2;
+  border-radius: 6px;
+  margin: auto;
+  overflow: hidden;
+}
+.heat:before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--green);
+  animation: heat 1.3s ease-in-out infinite alternate;
+  transform-origin: left;
+}
+@keyframes heat {
+  from {
+    transform: scaleX(0.12);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.active {
+  position: relative;
+}
+.active:after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  width: 18px;
+  height: 3px;
+  left: calc(50% - 9px);
+  background: var(--green);
+  border-radius: 5px;
+}
+.spot {
+  animation: float 3.5s ease infinite alternate;
+}
+.s1 {
+  animation-delay: -2s;
+}
+.s2 {
+  animation-delay: -1s;
+}
+@keyframes float {
+  to {
+    translate: 0 -5px;
+  }
+}
+.dish {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s;
+  transform-style: preserve-3d;
+  position: relative;
+}
+.dish .plate {
+  align-self: center;
+  float: none;
+  width: 112px;
+  margin: 0 auto 10px;
+}
+.dish small {
+  font-size: 14px;
+}
+.dish p {
+  margin: 10px 0;
+}
+.dish details {
+  margin-bottom: 16px;
+}
+.dish button {
+  margin-top: auto;
+  width: 100%;
+  font-size: 16px;
+  padding: 11px;
+}
+.dish summary {
+  font-weight: bold;
+}
+.tiles button {
+  transform-style: preserve-3d;
+  transition:
+    transform 0.22s,
+    box-shadow 0.22s;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dish:hover,
+  .tiles button:enabled:hover {
+    transform: perspective(860px) translateY(-5px) rotateX(var(--rx, 3deg))
+      rotateY(var(--ry, -4deg));
+    box-shadow: 0 15px 26px #510e3226;
+    z-index: 1;
+  }
+  .tiles button:hover span {
+    transform: translateZ(26px);
+    background: var(--green);
+  }
+  .dish:hover .plate {
+    transform: translateZ(38px) rotate(9deg);
+  }
+}
+.ticket {
+  animation: print 0.42s ease-out;
+  max-height: calc(100dvh - 44px);
+  overflow: auto;
+}
+.ticket section,
+.turn,
+.bill,
+.miniBag {
+  animation: arrive 0.32s ease both;
+}
+.ticket .plate {
+  width: 48px;
+  float: left;
+  margin: 0 10px 0 0;
+}
+.ticket .row {
+  clear: both;
+}
+.ticket section .row {
+  padding-top: 6px;
+}
+.ticket section button {
+  min-width: 36px;
+  min-height: 36px;
+}
+@keyframes print {
+  from {
+    opacity: 0.3;
+    transform: translateY(-25px) rotate(-2deg);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+.reply {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.reply .momo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.reply h3 {
+  line-height: 1.18;
+}
+.typing i {
+  display: inline-block;
+  background: var(--ink);
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  animation: hop 0.7s ease infinite alternate;
+}
+.typing i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.typing i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes hop {
+  to {
+    translate: 0 -7px;
+    background: #ea6924;
+  }
+}
+.turn {
+  scroll-margin-top: 15px;
+  overflow-wrap: anywhere;
+}
+.turn > details {
+  width: fit-content;
+  max-width: 100%;
+  background: #f8e6cb;
+  padding: 7px 12px;
+  border-radius: 16px;
+}
+.trace {
+  margin: 8px;
+  padding-left: 18px;
+  line-height: 1.6;
+  text-transform: capitalize;
+}
+footer {
+  z-index: 2;
+}
+.miniBag {
+  display: none;
+}
+:focus-visible {
+  outline: 3px solid #d96c08;
+  outline-offset: 3px;
+}
+@media (max-width: 720px) {
+  .ticket {
+    max-height: none;
+    overflow: visible;
+  }
+  .miniBag {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    background: var(--green);
+    color: var(--ink);
+    margin-bottom: 9px;
+    padding: 10px 16px;
+  }
+  .thread .grid {
+    grid-template-columns: 1fr;
+  }
+  .thread .dish {
+    display: block;
+  }
+  .thread .dish .plate {
+    float: right;
+    width: 76px;
+    margin: 0 0 6px 6px;
+  }
+  .thread .dish h3 {
+    margin: 8px 0;
+    font-size: 22px;
+  }
+  .thread .dish button {
+    min-height: 44px;
+  }
+  footer {
+    padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+  }
+  .prompt .mic {
+    padding: 0;
+  }
+  .ask {
+    max-width: 90%;
+  }
+  .thread > .row {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash canvas {
+    display: none;
+  }
+  .dish:hover .plate,
+  .tiles button:enabled:hover,
+  button:enabled:hover {
+    transform: none;
+  }
+}
+@media (max-width: 720px) {
+  .split:not(.bag) aside {
+    display: none;
+  }
+  .split:not(.bag) .thread {
+    min-height: calc(100dvh - 92px);
+  }
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { SpiceOrbit } from "./brass";
+import { SpiceOrbit, Tadka } from "./brass";
 const moods = ["Chaat", "Dosa", "Biryani", "Gulab Jamun"];
 let token = localStorage.getItem("twiggy") || "";
 const headers = () => ({
@@ -106,6 +106,23 @@ function Plate({ name }: { name: string }) {
     />
   );
 }
+function tilt(e: React.PointerEvent<HTMLElement>) {
+  if (
+    e.pointerType !== "mouse" ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  const el = e.currentTarget,
+    b = el.getBoundingClientRect();
+  el.style.setProperty(
+    "--rx",
+    (0.5 - (e.clientY - b.top) / b.height) * 10 + "deg",
+  );
+  el.style.setProperty(
+    "--ry",
+    ((e.clientX - b.left) / b.width - 0.5) * 12 + "deg",
+  );
+}
 function App() {
   const [p, P] = useState<any>(),
     [h, H] = useState<any>(),
@@ -123,7 +140,10 @@ function App() {
     [room, R] = useState(location.hash.slice(1)),
     [group, G] = useState<any>(),
     [name, N] = useState("Friend"),
-    [splash, S] = useState(!sessionStorage.seen),
+    [splash, S] = useState(
+      !sessionStorage.seen &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ),
     [listen, Listening] = useState(false),
     [timeLimit, Time] = useState(0),
     [rating, Rating] = useState(0);
@@ -142,7 +162,8 @@ function App() {
       refresh();
     });
     sessionStorage.seen = "yes";
-    setTimeout(() => S(false), 1750);
+    const timer = setTimeout(() => S(false), 1500);
+    return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
     if (!p) return;
@@ -159,8 +180,22 @@ function App() {
     return () => ac.abort();
   }, [p]);
   useEffect(() => {
-    if (page === "Ask Genie")
-      bottom.current?.scrollIntoView({ block: "nearest" });
+    if (page !== "Ask Genie") return;
+    if (
+      chat.length <= 1 &&
+      window.innerWidth >= 1024 &&
+      document.documentElement.scrollHeight <= window.innerHeight + 80
+    ) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (chat.at(-1)?.choices) {
+      bottom.current?.previousElementSibling?.scrollIntoView({
+        block: "start",
+      });
+      return;
+    }
+    bottom.current?.scrollIntoView({ block: "nearest" });
   }, [chat, page]);
   useEffect(() => {
     if (error) {
@@ -194,6 +229,7 @@ function App() {
     if (a["merge"]) {
       await refresh();
       go("Bag");
+      window.scrollTo(0, 0);
     }
   }
   useEffect(() => {
@@ -263,18 +299,41 @@ function App() {
     go("Discover");
   }
   async function edit(i, n) {
-    B(await tool("edit_cart", { dish_id: i.id, quantity: n }));
+    if (busy) return;
+    F(true);
+    try {
+      B(await tool("edit_cart", { dish_id: i.id, quantity: n }));
+      C((prev) =>
+        prev.map((x) => ({ ...x, preview: undefined, choices: undefined })),
+      );
+    } finally {
+      F(false);
+    }
   }
   async function add(id) {
     B(await tool("add_to_cart", { dish_id: id }));
+    C((prev) =>
+      prev.map((x) => ({ ...x, preview: undefined, choices: undefined })),
+    );
     go("Bag");
+    window.scrollTo(0, 0);
   }
   function explore(q) {
     Q(q);
     go("Explore");
   }
-  if (!p)
-    return <main className="center">{error || "Opening the kitchen…"}</main>;
+  const loader = <Tadka ready={!!p} skip={() => S(false)} />;
+  if (!p && error)
+    return (
+      <main className="center">
+        <div>
+          {error} <button onClick={() => location.reload()}>Retry</button>
+        </div>
+      </main>
+    );
+  if (!p) return loader;
+  const count = bag.items.reduce((n, i) => n + i.quantity, 0);
+
   const hour = Number(
     new Date().toLocaleString("en-GB", {
       hour: "2-digit",
@@ -326,6 +385,7 @@ function App() {
         {!bag.items.length && <p>Ready for your first pick.</p>}
         {bag.items.map((i) => (
           <section key={i.id}>
+            <Plate name={i.name} />
             <strong>{i.name}</strong>
             <div className="row">
               <small>
@@ -333,6 +393,7 @@ function App() {
               </small>
               <div>
                 <button
+                  disabled={busy}
                   aria-label="Remove one"
                   onClick={() => edit(i, i.quantity - 1)}
                 >
@@ -340,6 +401,7 @@ function App() {
                 </button>{" "}
                 {i.quantity}{" "}
                 <button
+                  disabled={busy}
                   aria-label="Add one"
                   onClick={() => edit(i, i.quantity + 1)}
                 >
@@ -351,7 +413,9 @@ function App() {
         ))}
         <div className="row">
           <h3>Total</h3>
-          <h3>₹{bag.total}</h3>
+          <h3 aria-live="polite" className="bill" key={bag.total}>
+            ₹{bag.total}
+          </h3>
         </div>
         <div className="meter">
           ₹{p.budget - bag.total} left of ₹{p.budget}
@@ -372,7 +436,7 @@ function App() {
   );
   function dish(i: any, click: () => void, title: string, n = 1) {
     return (
-      <div className="dish" key={i.id}>
+      <div className="dish" onPointerMove={tilt} key={i.id}>
         <Plate name={i.name} />
         <small>
           {i.restaurant} · ★ {i.rating}
@@ -400,11 +464,7 @@ function App() {
   const status = orders[0];
   return (
     <>
-      {splash && (
-        <div className="splash" onClick={() => S(false)}>
-          <img src="/assets/splash.png" alt="Tadka lag raha hai…" />
-        </div>
-      )}
+      {splash && loader}
       <header>
         <button className="brand" onClick={() => go("Discover")}>
           twiggy
@@ -421,8 +481,14 @@ function App() {
             </button>
           ))}
         </nav>
-        <button className="lime" onClick={() => go("Bag")}>
-          Bag ({bag.items.reduce((n, i) => n + i.quantity, 0)})
+        <button
+          className="lime"
+          onClick={() => {
+            go("Bag");
+            window.scrollTo(0, 0);
+          }}
+        >
+          Bag ({count})
         </button>
         <button
           className="avatar"
@@ -481,6 +547,7 @@ function App() {
               {moods.map((v, i) => (
                 <button
                   key={v}
+                  onPointerMove={tilt}
                   onClick={() => explore(v)}
                   style={{
                     backgroundPosition:
@@ -593,17 +660,38 @@ function App() {
               </>
             )}
             {chat.map((x, i) => (
-              <article key={i}>
+              <article key={i} className="turn">
                 <div className="ask">{x.user}</div>
                 {x.tools.length > 0 && (
                   <details>
                     <summary>
-                      {x.tools.length} tool calls · {x.model || "Genie"}
+                      {x.tools.length} tool{" "}
+                      {x.tools.length === 1 ? "call" : "calls"} ·{" "}
+                      {x.model === "local" ? "Genie" : x.model || "Working…"}
                     </summary>
-                    {x.tools.join(" → ")}
+                    <ol className="trace">
+                      {x.tools.map((tool, j) => (
+                        <li key={j}>{tool.replaceAll("_", " ")}</li>
+                      ))}
+                    </ol>
                   </details>
                 )}
-                <h3>{x.text || "Checking…"}</h3>
+                <div className="reply">
+                  {mascot}
+                  <h3>
+                    {x.text ||
+                      (busy && i === chat.length - 1 ? (
+                        <span className="typing" role="status">
+                          Checking
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      ) : (
+                        "Please try again."
+                      ))}
+                  </h3>
+                </div>
                 {x.old && (
                   <p>
                     Current · {x.old.name} · ₹{x.old.price * x.quantity} ·{" "}
@@ -653,8 +741,22 @@ function App() {
                 )}
               </article>
             ))}
-            <div style={{ scrollMarginBottom: 140 }} ref={bottom}></div>
-            <footer>{prompt}</footer>
+            <div style={{ scrollMarginBottom: 190 }} ref={bottom}></div>
+            <footer>
+              {count > 0 && page === "Ask Genie" && (
+                <button
+                  className="miniBag"
+                  onClick={() => {
+                    go("Bag");
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  View bag · {count} {count === 1 ? "item" : "items"}{" "}
+                  <strong>₹{bag.total} →</strong>
+                </button>
+              )}
+              {prompt}
+            </footer>
           </main>
           {cart}
         </div>
