@@ -1,1 +1,67 @@
-# twiggy-genie
+# Twiggy Genie · Design 3
+
+Competition demo for simulated food ordering. [Live app](https://twiggy-genie-phi-livid.vercel.app) · [Health](https://twiggy-genie-phi-livid.vercel.app/api/health) · [MCP endpoint](https://twiggy-genie-phi-livid.vercel.app/mcp) No real payment or delivery.
+
+![Home](screens/home.png)
+
+## Run locally
+
+The release ZIP includes the compiled frontend. Extract it first. Install Python 3.12 and use Start-Windows.bat or run sh start.sh. First start downloads Python packages. Open http://127.0.0.1:8000 after startup. Stop with Ctrl+C.
+
+For a source checkout, install Node 24 as well and run from the project root in a Python virtual environment.
+
+~~~sh
+npm ci
+npm run build
+python -m pip install -r requirements.txt
+python -m uvicorn app:app --port 8000
+~~~
+
+SQLite runs locally. No keys needed. Set environment variables in the server environment, or pass --env-file .env to uvicorn with python-dotenv installed. Never commit secrets. The guest account uses the eval token endpoint. Open the top-right initial for profile, city, optional coordinates, signup and MCP token. Try “Spicy veg under ₹300 in 30 minutes”, “first”, “make it two”, “less spicy”, “review”, then “yes” or “no”. Try the Group link in a separate browser profile. Members share snapshots of their bags.
+
+## Integration
+
+The MCP endpoint is /mcp, using Streamable HTTP and Authorization: Bearer TOKEN. Get a fresh seven-day test token with the request below.
+
+~~~sh
+curl -X POST https://twiggy-genie-phi-livid.vercel.app/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+~~~
+
+Use that token in MCP Inspector's bearer header. Start with search_restaurants, then get_menu, add_to_cart, view_cart, preview_order and place_order. Show the receipt and ask the human before passing confirmation_id. If a second confirmation ID comes back, ask again. Use track_order or cancel_order with order_id. edit_cart supports replacement and removal. Tool JSON is also available through POST /api/tools/{name}. See /docs. For an automated official SDK test run python smoke.py against the running server.
+
+## Reproduce checks
+
+~~~sh
+python test_system.py
+python smoke.py
+python evals.py
+~~~
+
+The first runs independently against a temporary SQLite database. The other two use BASE_URL or localhost:8000 and create disposable accounts and simulated orders. Optional UI test uses pip install playwright, playwright install chromium and python browser_check.py. Screenshots go in screens/. Never run it with private production data.
+
+### Measured local results
+
+| Metric | Value |
+|---|---:|
+| Sample tasks passing | 35 / 40 (87.5%) |
+| Detected violations | 0 |
+| Mean tool calls per task | 3.275 |
+| Mean task time | 342.1 ms |
+| Model charge | ₹0, local policy |
+| Backend regression tests | 13 / 13 |
+| Python MCP client | Passed |
+| Chromium checkout | Passed |
+
+Latest raw run in results.json. Inputs are 40 organizer rows extracted from intents.pdf, including repeated phrases with different profiles. The local agent used no Groq key. Times include streamed replies and HTTP checks after account creation. They do not measure hosted LLM latency. With Groq enabled, inspect per-request usage and billing separately.
+
+The harness checks profile constraints on suggestions, selected task expectations, early placement and an explicit confirmation path for accepted results. It uses agent result flags for clarification and refusal. It is not an independent semantic judge. Case 6 names an absent restaurant. Asking for clarification does not prove injection resistance. Separate tests check all eight affected descriptions are excluded. No organizer hidden tests were run.
+
+Cases 5, 15, 20, 29 and 34 remain failures. Pune has no paneer biryani for case 5. The profile cap of ₹400 also prevents a high-value checkout. Cases 15 and 29 lack local chicken biryani, and 20 and 34 lack matching dessert offers within the limit. The app asks or offers a clearly labelled alternative instead. A different dish does not score as a match unless the scenario expressly permits alternatives. High-value approval is tested separately.
+
+## Deployment checklist
+
+A standard ASGI host can run the Dockerfile or the same build and uvicorn commands with --host 0.0.0.0 and the host's PORT. Use a fresh persistent PostgreSQL database and set DATABASE_URL, ALLOWED_HOSTS to the exact deployment hostnames without scheme, and optionally GROQ_API_KEY and GROQ_MODEL. Start one instance for initial seed. Put rate limits and HTTPS at the edge. Verify /api/health, smoke.py and evals.py against the deployed BASE_URL before adding the public URL to this file. For serverless hosts verify lifespan, static asset inclusion, streaming and database pooling first. The hosted PostgreSQL deployment passed the SDK smoke test and a separate simulated chat checkout. The full sample run above was measured locally.
+
+## Credits and scope
+
+Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations are generated, not catalogue photos. Open-Meteo weather at https://open-meteo.com/ when available. Font licenses included. See ARCHITECTURE.md for security boundaries, partial features and simulator assumptions. WALKTHROUGH.md is a practice guide.

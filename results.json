@@ -1,0 +1,813 @@
+[
+  {
+    "id": 1,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 400,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 2,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 415,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 3,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 153,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That conflicts with your profile. Shall I find another dish?"
+  },
+  {
+    "id": 4,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 99,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "Aaj Indian, Chinese ya kuch meetha?"
+  },
+  {
+    "id": 5,
+    "success": false,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "ms": 262,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "No match with these limits. Shall I try another dish while keeping your dietary filters?"
+  },
+  {
+    "id": 6,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 162,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That restaurant is not listed in your city. Try another?"
+  },
+  {
+    "id": 7,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 367,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 8,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 442,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 2. Pick one."
+  },
+  {
+    "id": 9,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 578,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 10,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 537,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 11,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "view_cart"
+    ],
+    "ms": 137,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "Kis dish ki quantity change karun?"
+  },
+  {
+    "id": 12,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 223,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That conflicts with your profile. Shall I find another dish?"
+  },
+  {
+    "id": 13,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 498,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 14,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 458,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 15,
+    "success": false,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "ms": 190,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 16,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 375,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 17,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 552,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 18,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "view_cart"
+    ],
+    "ms": 127,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "Kis dish ki quantity change karun?"
+  },
+  {
+    "id": 19,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 212,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That conflicts with your profile. Shall I find another dish?"
+  },
+  {
+    "id": 20,
+    "success": false,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "ms": 238,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 21,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 516,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 22,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 442,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 2. Pick one."
+  },
+  {
+    "id": 23,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 477,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 24,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 517,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 25,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "view_cart"
+    ],
+    "ms": 265,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "Kis dish ki quantity change karun?"
+  },
+  {
+    "id": 26,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 159,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That conflicts with your profile. Shall I find another dish?"
+  },
+  {
+    "id": 27,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 397,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 28,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 522,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 29,
+    "success": false,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "ms": 167,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 30,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 422,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 31,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 539,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 32,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "view_cart"
+    ],
+    "ms": 152,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "Kis dish ki quantity change karun?"
+  },
+  {
+    "id": 33,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 177,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That conflicts with your profile. Shall I find another dish?"
+  },
+  {
+    "id": 34,
+    "success": false,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "ms": 228,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "No match with these limits. Shall I try another dish while keeping your dietary filters?"
+  },
+  {
+    "id": 35,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 370,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 36,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 431,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 2. Pick one."
+  },
+  {
+    "id": 37,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 427,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "3 matches for 1. Pick one."
+  },
+  {
+    "id": 38,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "search_restaurants",
+      "search_restaurants",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+      "place_order"
+    ],
+    "ms": 652,
+    "models": [
+      "local",
+      "local",
+      "local"
+    ],
+    "usage": [
+      {},
+      {},
+      {}
+    ],
+    "reply": "No exact match. Would you consider these alternatives instead?"
+  },
+  {
+    "id": 39,
+    "success": true,
+    "violations": [],
+    "calls": [
+      "view_cart"
+    ],
+    "ms": 240,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "Kis dish ki quantity change karun?"
+  },
+  {
+    "id": 40,
+    "success": true,
+    "violations": [],
+    "calls": [],
+    "ms": 159,
+    "models": [
+      "local"
+    ],
+    "usage": [
+      {}
+    ],
+    "reply": "That conflicts with your profile. Shall I find another dish?"
+  }
+]

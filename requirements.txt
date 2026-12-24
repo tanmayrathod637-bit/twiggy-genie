@@ -1,0 +1,7 @@
+argon2-cffi==25.1.0
+fastapi==0.141.1
+httpx==0.28.1
+mcp==1.29.0
+psycopg[binary]==3.3.11
+SQLAlchemy==2.1.10
+uvicorn==0.52.1

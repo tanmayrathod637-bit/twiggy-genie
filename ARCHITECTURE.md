@@ -1,0 +1,23 @@
+# Twiggy Genie
+
+## Request boundaries
+
+The browser sends authenticated JSON to FastAPI. The chat endpoint streams newline-delimited tool names, response fragments and a final result. The Python agent calls the official FastMCP registry in process through call_tool. A remote assistant calls the same tools over stateless Streamable HTTP at /mcp. The commerce endpoints at /api/tools/{name} expose the same implementations. The SDK smoke test uses an actual HTTP session.
+
+- app.py handles Argon2 login, opaque seven-day bearer sessions, profile, weather, group invitations, SSE and static files. Tokens are hashed at rest. Guest and evaluator sessions are disposable.
+- commerce.py loads the read-only catalogue by original ID and seeds SQL tables. Restaurant descriptions are excluded before indexing, persistence and model access. Profile and active cart JSON share a user row. Each order stores its own immutable receipt. Room contributions are snapshots. Schema creation is for new installations only.
+- tools_api.py defines typed tools. Identity comes from authenticated request context. Tools never accept a user ID. SQLite uses BEGIN IMMEDIATE for this demo. PostgreSQL uses SELECT FOR UPDATE on the owner, serializing mutations and checkout. Separate tabs share one cart and one dialogue per account.
+- agent.py parses constraints and conversational edits. With a Groq key it can request a schema-bound search for broader prompts. Local commands handle approvals and numeric operations. The model does not receive account credentials or restaurant descriptions. Only the local path was tested.
+- ui.tsx owns the responsive views. brass.tsx draws a Three.js spice orbit with pointer interaction. Food and character are illustrations with clickable dish areas. Voice depends on browser recognition and synthesis. Weather uses Open-Meteo, rounded coordinates and a time-based fallback.
+
+## Rules
+
+Search filters the delivery city, restaurant rating, cuisine, menu price, spice, ETA, diet and allergens. Stored coordinates override a city centroid calculated from restaurants. Street text alone is not geocoded. ETA is preparation plus rounded-up Haversine distance at 24 km/h. Multiple dishes use the slowest ETA, zero fees and one simulated aggregate order, even across venues. is_open is authoritative. The catalogue cannot guarantee kitchen cross-contact safety.
+
+Preview creates a single-use random ID tied to the owner's current cart snapshot, total and five-minute expiry. Cart and profile edits invalidate it. Checkout repeats validation in the transaction. Above ₹2,000 the first approval rotates the ID for a second prompt. A hard profile cap still applies. Genie waits for a separate explicit yes. An external client must collect human approval itself before sending the ID. Possession of an ID alone cannot prove a human clicked. No payments or food deliveries occur.
+
+Status is derived from elapsed time in 30-second steps. SSE reconnects every 50 seconds. Cancellation is accepted only in the first two states. No background scheduler is required.
+
+## Exposure and limits
+
+Use TLS, a strict ALLOWED_HOSTS list, external rate limits for anonymous sessions, login and chat, and a managed database. Do not put real credentials or personal addresses in demo data. Room links are bearer invitations, including read access to shared names and items. Only the host imports the snapshot and reviews the order. A vote indicates readiness, not authority. There is no payment splitting, expiring invite UI, distributed rate limit, or automated retention job yet. A production release would also move browser tokens out of local storage and add account recovery and migrations.
