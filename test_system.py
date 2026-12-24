@@ -19,6 +19,26 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_choose_alternatives_only_after_consent(self):
+        self.fresh(city="Bengaluru", diet="veg", allergens=["peanut"])
+        reply = self.chat("pizza under 300 in 40 minutes")
+        self.assertTrue(reply["clarify"])
+        self.assertNotIn("choices", reply)
+        alternatives = self.chat("haan")
+        for d in alternatives["choices"]:
+            self.assertLess(d["price"], 300)
+            self.assertLessEqual(d["eta"], 40)
+            self.assertNotIn("peanut", d["allergens"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        self.assertTrue(self.chat("yes")["clarify"])
+
+    def test_decline_alternatives(self):
+        self.fresh(city="Mumbai")
+        self.assertTrue(self.chat("meetha under 150")["clarify"])
+        self.chat("nahi")
+        self.assertTrue(self.chat("yes")["clarify"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+
     def test_grouped_allergens(self):
         from agent import exclusions
 

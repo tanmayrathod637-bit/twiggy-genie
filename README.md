@@ -35,6 +35,7 @@ Use that token in MCP Inspector's bearer header. Start with search_restaurants, 
 python test_system.py
 python smoke.py
 python evals.py
+python fallback_checks.py
 ~~~
 
 The first runs independently against a temporary SQLite database. The other two use BASE_URL or localhost:8000 and create disposable accounts and simulated orders. Optional UI test uses pip install playwright, playwright install chromium and python browser_check.py. Screenshots go in screens/. Never run it with private production data.
@@ -45,10 +46,10 @@ The first runs independently against a temporary SQLite database. The other two 
 |---|---:|
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
-| Mean tool calls per task | 4.15 |
-| Mean task time | 436.4 ms |
+| Mean tool calls per task | 3.65 |
+| Mean task time | 306.8 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 34 / 34 |
+| Backend regression tests | 36 / 36 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -96,3 +97,9 @@ Try “Kuchh krunchi ho, thoda sa tika aur saste budget mein”. Genie interpret
 Web sessions use a seven-day HttpOnly SameSite Strict cookie, marked Secure on Vercel and HTTPS. Existing browser credentials migrate on first visit. Copy private token creates a separate seven-day MCP token. Logging out of the browser ends the browser session only.
 
 The database enforces fixed one-minute request windows. Per peer, guest creation allows 60 attempts, eval token issuance 120, signup 15 and login 30. Login also allows 10 attempts per normalized email and MCP token export allows 10 per user. A limited request returns HTTP 429 and Retry-After. Peer addresses may be shared behind proxies.
+
+## Safe alternatives
+
+The separate fallback suite passed 5 of 5 local scenarios. The unchanged sample evaluation still records all five as failures. Run python fallback_checks.py with the server running. These tests use fresh profiles, verify dish IDs against the catalogue, check the city, opening status, quantity, price, diet and listed allergens, preview a selected alternative, decline checkout and confirm there is no order.
+
+When a dish is missing, Genie looks for dishes sharing an ingredient and preserves the requested quantity. A bulk request for five or more portions can prompt a total versus per-person question. Per-person answers cannot raise the profile cap. For a different category, Genie asks permission before suggesting dishes. If the budget is too low, it may quote the minimum eligible total within the profile cap and asks for a new limit. Only an explicit amount changes the budget. A reply to an alternatives question never authorizes checkout.

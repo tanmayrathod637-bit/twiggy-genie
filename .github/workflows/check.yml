@@ -19,3 +19,4 @@ jobs:
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://localhost:8000/api/health
           python smoke.py
           python evals.py
+          python fallback_checks.py

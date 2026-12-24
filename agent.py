@@ -378,11 +378,79 @@ async def respond(t, call, meta):
 
     context = memory.get("context", {})
     prefix = ""
-    if context.get("ask_budget") and re.fullmatch(r"\d+(?: tak)?", t):
-        t = "budget " + t
 
     def say(en, hindi):
         return hindi if hi else en
+
+    offer = context.get("offer")
+    # A reply to an alternatives question authorizes another search only.
+    accepted_offer = None
+    if offer and not memory.get("pending"):
+        if offer == "bulk":
+            if re.fullmatch(r"(?:per person|per head|each|har ek|ek ka|per plate)", t):
+                return dict(
+                    text=say(
+                        f"Your profile caps the whole order at ₹{p['budget']}. How many portions should I check within that limit?",
+                        f"Profile mein poore order ki limit ₹{p['budget']} hai. Ismein kitni plates dekhun?",
+                    ),
+                    clarify=True,
+                    refused=True,
+                )
+            if re.fullmatch(r"(?:total|whole order|poore order ka|sab ka|for all)", t):
+                return dict(
+                    text=say(
+                        f"₹{cap} total leaves ₹{cap // context['quantity']} per portion before any bag items. How many portions should I check instead?",
+                        f"₹{cap} mein har plate ke liye ₹{cap // context['quantity']} hain. Kitni plates dekhun?",
+                    ),
+                    clarify=True,
+                    refused=True,
+                )
+            t = {"two": "2", "do": "2", "make it two": "2", "one": "1", "ek": "1"}.get(
+                t, t
+            )
+            portions = re.fullmatch(
+                r"(?:make it |only )?(\d{1,3})(?: portions?| plates?)?", t
+            )
+            if portions and 1 <= int(portions[1]) <= 100:
+                context["quantity"] = int(portions[1])
+                t = "cheapest"
+        elif offer == "budget":
+            if re.fullmatch(r"(?:₹|budget |under |up to )?\d+(?: tak)?", t):
+                accepted_offer = "other"
+            elif t in ("yes", "haan", "ok", "okay"):
+                return dict(
+                    text=say(
+                        "What total budget should I use?", "Total budget kitna rakhein?"
+                    ),
+                    clarify=True,
+                )
+        elif t in (
+            "yes",
+            "haan",
+            "ha",
+            "han",
+            "ok",
+            "okay",
+            "sure",
+            "dikhao",
+            "show me",
+            "haan dikhao",
+            "snack",
+            "snacks",
+            "savory",
+            "savoury",
+            "other options",
+            "kuch aur",
+        ):
+            accepted_offer = offer
+            t = "cheapest"
+        elif offer == "other" and re.fullmatch(
+            r"(?:₹|budget |under |up to )?\d+(?: tak)?", t
+        ):
+            accepted_offer = offer
+
+    if context.get("ask_budget") and re.fullmatch(r"\d+(?: tak)?", t):
+        t = "budget " + t
 
     def save(**fields):
         with transaction() as (_, user):
@@ -684,6 +752,8 @@ async def respond(t, call, meta):
                 "That restaurant is not listed in your city. Try another?", clarify=True
             )
     args = parse(t)
+    if re.search(r"\b(snacks?|nashta|namkeen)\b", t) and not args.get("query"):
+        args["cuisine"] = "Street Food"
     if "thali" in t:
         args["query"] = "thali"
     if restaurant:
@@ -782,6 +852,16 @@ async def respond(t, call, meta):
         args = {k: v for k, v in args.items() if v or k == "max_spice"}
     if follow and (args or corrected or more or stated):
         args = refine(prior, args)
+    if accepted_offer:
+        for field in ("min_spice", "max_spice", "crunchy"):
+            if field in prior:
+                args.setdefault(field, prior[field])
+        args.pop("query", None)
+        args.pop("cuisine", None)
+        args["cheapest_first"] = True
+        if accepted_offer == "snacks":
+            args["cuisine"] = "Street Food"
+        prefix = say("Here are alternatives. ", "Ye doosre options hain. ")
     if corrected and not args:
         args["cheapest_first"] = True
     if stated:
@@ -802,6 +882,10 @@ async def respond(t, call, meta):
     quantity = re.search(
         r"\b(\d+|do|teen)\s+(?:paneer|chicken|veg|egg|dosa|masala|biryani)", t
     )
+    if not quantity and args.get("query"):
+        quantity = re.search(
+            r"\b(\d+|do|teen)\s+" + re.escape(args["query"]) + r"s?\b", t
+        )
     n = (
         old["quantity"]
         if old
@@ -865,6 +949,140 @@ async def respond(t, call, meta):
             return list(unique.values())[:3]
         return items[:3]
 
+    async def unavailable(search, qty, available):
+        """Only change dish identity. Preserve price, ETA, diet, spice and exclusions."""
+        query = search.get("query", "").lower()
+        cuisine = search.get("cuisine", "").lower()
+        city = p["city"]
+        label = (query or cuisine).title()
+        if label == "Desserts":
+            label = "desserts"
+        listed = any(
+            restaurants[d["restaurant_id"]]["city"] == city
+            and query in d["name"].lower()
+            and cuisine in restaurants[d["restaurant_id"]]["cuisine"].lower()
+            for d in dishes.values()
+        )
+        reason = (
+            say(
+                f"No {label} listed in {city}. ",
+                f"{city} mein {label} listed nahi hai. ",
+            )
+            if not listed
+            else say(
+                f"No {label} matches these filters in {city}. ",
+                f"{city} mein in filters ke saath {label} nahi mila. ",
+            )
+        )
+
+        def ask(kind, en, hindi):
+            context["offer"] = kind
+            save()
+            return answer(
+                reason + say(en, hindi),
+                clarify=True,
+                refused=True,
+                alternative=True,
+                substitute=True,
+            )
+
+        if qty >= 5 and not listed:
+            return ask(
+                "bulk",
+                f"Is ₹{cap} for all {qty} portions or per person?",
+                f"₹{cap} sabhi {qty} portions ke liye hai ya per person?",
+            )
+        # Choose the most distinctive shared ingredient, never an arbitrary bestseller.
+        base = {k: v for k, v in search.items() if k not in ("query", "cuisine")}
+        ingredient = next(
+            (
+                w
+                for w in (
+                    "chicken",
+                    "paneer",
+                    "prawn",
+                    "mutton",
+                    "egg",
+                    "fish",
+                    "dal",
+                    "dosa",
+                    "rice",
+                    "biryani",
+                    "chaat",
+                    "vada",
+                    "idli",
+                    "salad",
+                    "noodles",
+                )
+                if re.search(r"\b" + w + r"\b", query)
+            ),
+            None,
+        )
+        if ingredient and ingredient != query:
+            results = await call("search_restaurants", **base, query=ingredient)
+            picks = {}
+            for i in results["items"]:
+                dish = i["name"].split(" (")[0]
+                if ingredient in dish.lower() and i["id"] not in previous_ids:
+                    picks.setdefault(dish, i)
+            options = list(picks.values())[:3]
+            if options:
+                context["shown"] = (previous_ids + [x["id"] for x in options])[-24:]
+                save(ids=[x["id"] for x in options], qty=qty)
+                return answer(
+                    reason
+                    + say(
+                        f"These {ingredient} alternatives fit your budget for {qty}. Which would you like?",
+                        f"{qty} portions ke liye ye {ingredient} options budget mein hain. Kaunsa chahiye?",
+                    ),
+                    choices=options,
+                    quantity=qty,
+                    alternative=True,
+                    substitute=True,
+                )
+        if listed and qty > 1:
+            return None
+        if cuisine == "desserts" or any(
+            word in query
+            for word in ("gulab", "rasmalai", "chikki", "brownie", "custard")
+        ):
+            snacks = await options_for({**base, "cuisine": "Street Food"})
+            if snacks:
+                return ask(
+                    "snacks",
+                    "Would you like a savoury snack within the same budget?",
+                    "Isi budget mein namkeen snack dikhaun?",
+                )
+        other = await options_for(base)
+        if other:
+            return ask(
+                "other",
+                "Would you like to see other dishes with the same limits?",
+                "Inhi limits mein doosri dishes dikhaun?",
+            )
+        if available < p["budget"]:
+            # Price discovery only. Never show over-limit dishes as selectable options.
+            probe = {
+                **base,
+                "cheapest_first": True,
+                "limit": 1,
+                "max_price": (p["budget"] - bag["total"]) // qty,
+            }
+            broader = (await call("search_restaurants", **probe))["items"]
+            if broader:
+                minimum = broader[0]["price"] * qty + bag["total"]
+                context["ask_budget"] = True
+                return ask(
+                    "budget",
+                    f"Other dishes start at ₹{minimum} for this bag. What total budget should I use?",
+                    f"Doosri dishes ke saath total ₹{minimum} se shuru hoga. Budget kitna rakhein?",
+                )
+        return ask(
+            "bulk" if qty > 1 else "other",
+            "No alternatives fit either. Which preference would you like to change?",
+            "Doosra option bhi nahi mila. Kya badalna chahoge?",
+        )
+
     if familiar:
         # Check exact historical IDs against current menu, profile and conversational limits.
         ranked = sorted(counts, key=counts.get, reverse=True)
@@ -927,27 +1145,10 @@ async def respond(t, call, meta):
                     substitute=True,
                     alternative=True,
                 )
-        # Offer a different dish only with the same strict price, time and dietary filters.
-        if not restaurant and any(k in args for k in ("query", "cuisine")):
-            other = {k: v for k, v in args.items() if k not in ("query", "cuisine")}
-            options = await options_for(other)
-            if options:
-                save(
-                    ids=[x["id"] for x in options],
-                    qty=n,
-                    replace=old and old["id"],
-                )
-                return answer(
-                    say(
-                        "No exact match. Would you consider these alternatives instead?",
-                        "Exact match nahi mila. Inmein se kuch chalega?",
-                    ),
-                    choices=options,
-                    quantity=n,
-                    alternative=True,
-                    substitute=True,
-                    old=old,
-                )
+        if not restaurant and not old and (args.get("query") or args.get("cuisine")):
+            result = await unavailable(args, n, remaining)
+            if result:
+                return result
         if n > 1 and not old:
             options = (
                 await call("search_restaurants", **{**args, "max_price": p["budget"]})
