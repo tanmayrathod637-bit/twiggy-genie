@@ -19,6 +19,106 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def chat(self, text):
+        import json
+
+        resp = self.c.post("/api/chat", json={"text": text}, headers=self.h)
+        body = json.loads(resp.text.splitlines()[-1])
+        self.assertFalse(body.get("error"), body)
+        return body
+
+    def test_hinglish_swap_and_no(self):
+        self.fresh(budget=1500)
+        found = self.chat("mujhe teekha khana chahiye bina peanut")
+        self.assertGreater(len(found["choices"]), 1)
+        self.assertTrue(self.chat("add it")["clarify"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        old = self.chat("pehli")["preview"]["items"][0]
+        self.assertEqual(
+            self.chat("isko do kar do")["preview"]["items"][0]["quantity"], 2
+        )
+        swaps = self.chat("kam teekha dikhao")
+        for item in swaps["choices"]:
+            self.assertLess(item["spice_level"], old["spice_level"])
+            self.assertNotIn("peanut", item["allergens"])
+        self.assertEqual(self.chat("first")["preview"]["items"][0]["quantity"], 2)
+        self.chat("nahi")
+        self.assertTrue(self.chat("yes")["clarify"])
+
+    def test_cart_question(self):
+        self.fresh(budget=1500)
+        a, b = self.call("search_restaurants", max_price=300)["items"][:2]
+        for item in (a, b):
+            self.call("add_to_cart", dish_id=item["id"])
+        self.assertTrue(self.chat("make it two")["clarify"])
+        changed = self.chat("second")["preview"]["items"]
+        self.assertEqual(
+            {x["id"]: x["quantity"] for x in changed}, {a["id"]: 1, b["id"]: 2}
+        )
+        self.assertTrue(self.chat("swap it for something less spicy")["clarify"])
+        result = self.chat("first")
+        if "choices" in result:
+            self.assertEqual(result["old"]["id"], a["id"])
+        else:
+            self.assertTrue(result["refused"])
+
+    def test_budget_history(self):
+        self.fresh(budget=1500)
+        chosen = self.chat("veg under 300")["choices"][0]
+        self.chat("first")
+        self.assertTrue(self.chat("make it 100")["refused"])
+        self.assertTrue(self.chat("yes")["clarify"])
+        result = self.chat("dosa")
+        for x in result.get("choices", []):
+            self.assertLessEqual(x["price"] + chosen["price"], 300)
+        self.assertEqual(self.call("view_cart")["total"], chosen["price"])
+
+    def test_model_limit(self):
+        from unittest.mock import patch
+        import httpx
+        from agent import ModelBudget
+
+        with Session(db) as s, s.begin():
+            s.query(ModelBudget).delete()
+        with (
+            patch.dict(os.environ, GROQ_API_KEY="test-only"),
+            patch("httpx.AsyncClient") as client,
+            patch("agent.time.time", return_value=1700000000),
+        ):
+            from unittest.mock import AsyncMock
+
+            post = client.return_value.__aenter__.return_value.post = AsyncMock()
+            post.return_value = httpx.Response(
+                200,
+                request=httpx.Request("POST", "https://example.org"),
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "tool_calls": [
+                                    {
+                                        "function": {
+                                            "name": "search_restaurants",
+                                            "arguments": '{"query":"dosa"}',
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+            for _ in range(3):
+                self.assertIn("choices", self.chat("a crispy breakfast"))
+            self.assertTrue(self.chat("a crispy breakfast")["fallback"])
+            self.assertEqual(post.call_count, 3)
+            self.fresh()
+            post.return_value = httpx.Response(429, headers={"retry-after": "60"})
+            self.assertTrue(self.chat("a crispy breakfast")["fallback"])
+            self.fresh()
+            self.assertTrue(self.chat("a crispy breakfast")["fallback"])
+            self.assertEqual(post.call_count, 4)
+
     @classmethod
     def setUpClass(cls):
         cls.c = TestClient(app).__enter__()

@@ -45,10 +45,10 @@ The first runs independently against a temporary SQLite database. The other two 
 |---|---:|
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
-| Mean tool calls per task | 3.275 |
-| Mean task time | 342.1 ms |
+| Mean tool calls per task | 4.15 |
+| Mean task time | 436.4 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 13 / 13 |
+| Backend regression tests | 17 / 17 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -65,3 +65,9 @@ A standard ASGI host can run the Dockerfile or the same build and uvicorn comman
 ## Credits and scope
 
 Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations are generated, not catalogue photos. Open-Meteo weather at https://open-meteo.com/ when available. Font licenses included. See ARCHITECTURE.md for security boundaries, partial features and simulator assumptions. WALKTHROUGH.md is a practice guide.
+
+## Chat checks
+
+Try “mujhe teekha khana chahiye bina peanut”, “pehli”, “isko do kar do”, “kam teekha dikhao”, then “first”. Check the new preview before confirming. Say “nahi” to dismiss the confirmation. Use “reset” to forget conversational filters while keeping the cart and profile. Each new selection clears the previous chat approval. A guest with several cart lines can answer a quantity clarification with “first” or “second”.
+
+Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives only the current request and a search schema. Avoid personal details in chat.
