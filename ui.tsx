@@ -1,8 +1,7 @@
 import { Ride } from "./ride";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { World } from "./world";
-import { Tadka } from "./brass";
+import { SpiceOrbit, Tadka } from "./brass";
 const moods = ["Chaat", "Dosa", "Biryani", "Gulab Jamun"];
 const headers = () => ({
   "Content-Type": "application/json",
@@ -739,7 +738,7 @@ function App() {
                     fetchPriority="high"
                     alt="Momo Genie with a mango-painted brass thali"
                   />
-
+                  <SpiceOrbit />
                   {["Kadai Paneer", "Dal", "Jeera Rice"].map((v, i) => (
                     <button
                       key={v}
@@ -761,7 +760,10 @@ function App() {
                 Pick a <i>gali.</i>
               </h2>
               <div id="lanes" className="lanes">
-                <img src="/assets/bazaar.webp" alt="Jaipur market gates" />
+                <img
+                  src="/assets/chowk.webp"
+                  alt="Genie’s auto at the market gates"
+                />
                 {["Chaat Chowk", "Dosa Lane", "Mithai Gali"].map((label, j) => (
                   <button
                     key={label}
@@ -786,7 +788,7 @@ function App() {
               </h2>
               <div id="stall" className="stall">
                 <img
-                  src="/assets/bazaar.webp"
+                  src="/assets/stall.webp"
                   alt="A street food stall at Chaat Chowk"
                 />
                 <div>
@@ -1001,19 +1003,6 @@ function App() {
                 Ask <i>Genie</i>
               </h2>
             </div>
-            <World
-              mood={
-                listen
-                  ? "listening"
-                  : busy
-                    ? "thinking"
-                    : awaiting || count
-                      ? "happy"
-                      : chat.length
-                        ? "curious"
-                        : "ready"
-              }
-            />
             <img
               src={count ? "/assets/packed.webp" : "/assets/wish.webp"}
               alt={

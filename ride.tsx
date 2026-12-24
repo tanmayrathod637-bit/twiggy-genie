@@ -1,4 +1,3 @@
-import { World } from "./world";
 import React, { useEffect, useRef } from "react";
 
 const stops = ["Thali", "Market", "Chaat Chowk"];
@@ -29,24 +28,18 @@ export function Ride({ children }: { children: React.ReactNode }) {
       );
       if (progress === previous) return;
       previous = progress;
-      stage.dataset.progress = String(progress);
-      const first = ease(progress / 0.42),
-        second = ease((progress - 0.56) / 0.39);
-      const iris = ease((progress - 0.19) / 0.21),
-        next = ease((progress - 0.68) / 0.23);
+      const market = ease((progress - 0.15) / 0.3);
+      const stall = ease((progress - 0.64) / 0.3);
       const values = {
-        "--dive": first,
-        "--leave": ease(progress / 0.18),
-        "--arrive": iris,
-        "--iris": iris * 86 + "vmax",
-        "--turn": second,
-        "--counter": next,
-        "--open": next * 90 + "vmax",
+        "--leave": market,
+        "--arrive": market,
+        "--turn": stall,
+        "--counter": stall,
         "--travel": progress * 100 + "%",
         "--bounce": Math.sin(progress * 96) * 2 + "px",
         "--spin": progress * 1440 + "deg",
-        "--glow": Math.sin(iris * Math.PI) + Math.sin(next * Math.PI),
-        "--pop": ease((progress - 0.83) / 0.15),
+        "--glow": Math.sin(market * Math.PI) + Math.sin(stall * Math.PI),
+        "--pop": ease((progress - 0.75) / 0.18),
       };
       for (const [name, value] of Object.entries(values))
         stage.style.setProperty(name, String(value));
@@ -124,7 +117,6 @@ export function Ride({ children }: { children: React.ReactNode }) {
   return (
     <div ref={root} className="ride">
       <div className="stage">
-        <World />
         {children}
         <div className="sparks" aria-hidden="true">
           {Array.from({ length: 18 }, (_, i) => (

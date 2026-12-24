@@ -956,7 +956,7 @@ h1 i:after,
 }
 .spot {
   background: #fff6ceaa;
-  backdrop-filter: blur(6px);
+
   border: 1px solid white;
   padding: 6px;
 }
@@ -964,17 +964,17 @@ h1 i:after,
   display: none;
 }
 .s0 {
-  left: 52%;
-  top: 18%;
+  left: 51%;
+  top: 12%;
 }
 .s1 {
   left: 36%;
-  top: 32%;
+  top: 28%;
 }
 .s2 {
   left: auto;
-  right: 17%;
-  top: 30%;
+  right: 19%;
+  top: 21%;
 }
 .journey {
   text-align: center;
@@ -1022,9 +1022,6 @@ h1 i:after,
 .lanes button:nth-of-type(3) {
   left: 81%;
   top: 42%;
-}
-.lanes button:hover {
-  scale: 1.1;
 }
 .stall {
   display: flex;
@@ -1503,13 +1500,11 @@ aside {
     min-height: calc(100svh - var(--bar, 77px));
     background: radial-gradient(ellipse at 20% 40%, #ffebcb, #ffb1c6 68%);
     --leave: 0;
-    --dive: 0;
-    --iris: 0px;
-    --open: 0px;
     --travel: 0%;
     --turn: 0;
     --pop: 0;
     --arrive: 0;
+    --counter: 0;
     --glow: 0;
   }
   .scene {
@@ -1534,11 +1529,6 @@ aside {
     opacity: calc(1 - var(--leave));
     transform: translateY(calc(var(--leave) * -64px));
   }
-  .start .art {
-    transform-origin: 57% 56%;
-    transform: translate(calc(-24vw * var(--dive)), calc(-4vh * var(--dive)))
-      scale(calc(1 + 3.9 * var(--dive)));
-  }
   .start .spot {
     opacity: calc(1 - var(--leave));
   }
@@ -1553,10 +1543,10 @@ aside {
     align-items: center;
   }
   .market {
-    clip-path: circle(var(--iris) at 53% 54%);
+    clip-path: inset(calc(100% - var(--arrive) * 100%) 0 0);
   }
   .bazaar {
-    clip-path: circle(var(--open) at 35% 46%);
+    clip-path: inset(calc(100% - var(--counter) * 100%) 0 0);
   }
   .scene > h2 {
     display: block;
@@ -1582,27 +1572,11 @@ aside {
       0 0 26px #ff8d1d99;
     color: var(--ink);
   }
-  .scene .lanes {
-    transform-origin: 32% 42%;
-    transform: translateX(calc(18vw * var(--turn)))
-      scale(calc(1.45 - 0.45 * var(--arrive) + 2.2 * var(--turn)));
-  }
-  .scene .lanes button {
-    scale: calc(0.65 + 0.35 * var(--arrive));
-    transition: scale 0.24s;
-  }
-  .scene .lanes button:hover {
-    scale: 1.12;
-  }
   .continue {
     display: block;
     background: #ffdb74;
     color: var(--ink);
     margin: 22px auto 12px;
-  }
-  .scene .stall img {
-    transform-origin: 35% 65%;
-    transform: scale(calc(1.65 - 0.65 * var(--counter)));
   }
   .scene .stall > div {
     opacity: var(--pop);
@@ -1634,10 +1608,10 @@ aside {
   }
   @keyframes fly {
     from {
-      transform: translateX(6vw) scale(0.1);
+      transform: translateX(6vw);
     }
     to {
-      transform: translateX(60vmax) scale(1.8);
+      transform: translateX(60vmax);
     }
   }
   .rail {
@@ -1695,15 +1669,6 @@ aside {
     box-shadow: none;
   }
   @media (max-width: 720px) {
-    .start .art {
-      transform: translate(calc(-6vw * var(--dive)), calc(-20vh * var(--dive)))
-        scale(calc(1 + 4 * var(--dive)));
-    }
-    .scene .lanes {
-      transform-origin: 22% 41%;
-      transform: translateX(calc(25vw * var(--turn)))
-        scale(calc(1.45 - 0.45 * var(--arrive) + 2.8 * var(--turn)));
-    }
     .rail {
       width: 98%;
     }
@@ -1725,7 +1690,7 @@ aside {
   .ride::after {
     content: "";
     display: block;
-    height: 205svh;
+    height: 160svh;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1737,20 +1702,6 @@ aside {
   .scene.bazaar {
     isolation: isolate;
   }
-  .market::before,
-  .bazaar::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: -24px;
-    pointer-events: none;
-    background: center/cover url(chowk.webp);
-    filter: blur(15px);
-    opacity: 0.28;
-  }
-  .bazaar::before {
-    background-image: url(bazaar.webp);
-  }
   .scene > h2 {
     text-shadow: 0 2px 10px #470021;
   }
@@ -1758,270 +1709,5 @@ aside {
     opacity: calc(var(--arrive) - 2 * var(--turn));
   }
   @media (max-width: 720px) {
-    .scene .lanes button {
-      font-size: 3.3vw;
-      padding: 2vw 1.7vw;
-    }
-    .stage .start .art {
-      transform: translate(calc(-14vw * var(--dive)), calc(-31vh * var(--dive)))
-        scale(calc(1 + 4 * var(--dive)));
-    }
-  }
-}
-.world {
-  display: none;
-}
-.rendered .world {
-  display: block;
-}
-.stage.rendered .world {
-  position: absolute;
-  inset: 0;
-  grid-area: 1/1;
-  width: 100%;
-  height: 100%;
-}
-.rendered .start,
-.rendered .hero,
-.rendered .art {
-  position: static;
-  transform: none !important;
-  overflow: visible;
-}
-.rendered .art img,
-.rendered .lanes img,
-.rendered .stall img {
-  visibility: hidden;
-}
-.rendered .art img {
-  aspect-ratio: 1672/941;
-}
-.rendered .art .spot {
-  position: absolute;
-  translate: -50% -50%;
-  width: clamp(42px, 8vw, 145px);
-  height: clamp(42px, 6.5vw, 125px);
-  border: none;
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
-  color: transparent;
-  animation: none;
-  transform: none;
-}
-.rendered .spot span {
-  position: absolute;
-  top: 98%;
-  left: 50%;
-  translate: -50%;
-  border-radius: 50px;
-  background: var(--ink);
-  color: var(--milk);
-  padding: 7px 12px;
-  white-space: nowrap;
-}
-.rendered .spot:is(:hover, :focus-visible)::after {
-  position: absolute;
-  content: "";
-  inset: -60% 5% 50%;
-  background: repeating-radial-gradient(
-    ellipse at bottom,
-    transparent 0 12%,
-    #fff9 15%,
-    transparent 22%
-  );
-  mask-image: linear-gradient(transparent, black, transparent);
-  animation: vapour 1.3s ease-out infinite;
-}
-@keyframes vapour {
-  from {
-    transform: translateY(26%) scale(0.72);
-    opacity: 0;
-  }
-  40% {
-    opacity: 0.95;
-  }
-  to {
-    transform: translateY(-44%) scale(1.18);
-    opacity: 0;
-  }
-}
-.rendered .scene.market,
-.rendered .scene.bazaar {
-  background: none;
-  clip-path: none;
-  pointer-events: none;
-}
-.rendered .market::before,
-.rendered .bazaar::before {
-  display: none;
-}
-.rendered .market {
-  opacity: calc(var(--arrive) - var(--turn) * 2);
-}
-.rendered .bazaar {
-  opacity: var(--pop);
-}
-.rendered .market:not([inert]) button,
-.rendered .bazaar:not([inert]) .stall > div {
-  pointer-events: auto;
-}
-.rendered .scene .lanes,
-.rendered .scene .stall {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  transform: none;
-  background: none;
-  box-shadow: none;
-}
-.rendered .scene .lanes button {
-  font-size: clamp(15px, 1.55vw, 28px);
-  top: 42%;
-  left: 19%;
-}
-.rendered .scene .lanes button:nth-of-type(2) {
-  top: 26%;
-  left: 50%;
-}
-.rendered .scene .lanes button:nth-of-type(3) {
-  top: 42%;
-  left: 81%;
-}
-.rendered .scene > h2 {
-  position: absolute;
-  top: 2%;
-  color: var(--ink);
-  background: var(--milk);
-  padding: 8px 24px;
-  font-size: clamp(24px, 3vw, 44px);
-  border-radius: 70px;
-  text-shadow: none;
-}
-.rendered .scene > h2 i {
-  color: #b01a4f;
-}
-.rendered .continue {
-  position: absolute;
-  bottom: 2%;
-}
-.rendered .scene .stall > div {
-  position: absolute;
-  right: 6%;
-  top: 28%;
-  width: clamp(265px, 26%, 430px);
-}
-.rendered .scene .stall img {
-  display: none;
-}
-.rendered .sparks {
-  display: none;
-}
-.story.rendered .world {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  height: auto;
-  background:
-    linear-gradient(#ffcfda 1%, #ffb5ca55 45%, transparent),
-    center bottom/100% auto no-repeat url(bazaar.webp);
-}
-.story.rendered img {
-  display: none;
-}
-.story.rendered {
-  background: #ffcfda;
-}
-.story.rendered .world[data-mood="thinking"] {
-  filter: saturate(1.18);
-}
-@media (max-width: 850px) {
-  .story.rendered .world {
-    width: 30%;
-    height: 100%;
-    flex: none;
-    background: none;
-  }
-}
-@media (max-width: 720px) {
-  .rendered .scene .lanes button:nth-of-type(1) {
-    left: 22%;
-  }
-  .rendered .scene .lanes button:nth-of-type(3) {
-    left: 78%;
-  }
-  .rendered .scene .stall > div {
-    top: auto;
-    bottom: 3%;
-    width: 92%;
-    right: 4%;
-    margin: 0;
-  }
-  .rendered .scene .stall p {
-    font-size: 14px;
-  }
-  .rendered .scene > h2 {
-    top: 4%;
-  }
-  .rendered .art .spot {
-    height: 58px;
-    width: 60px;
-  }
-}
-.stage:not(.rendered) .start .art {
-  transform: translateY(calc(-6vh * var(--dive)))
-    scale(calc(1 + 0.24 * var(--dive)));
-}
-.stage:not(.rendered) .scene .lanes {
-  transform: scale(calc(1.08 - 0.08 * var(--arrive) + 0.14 * var(--turn)));
-}
-.stage:not(.rendered) .scene .stall img {
-  transform: none;
-}
-.market::before,
-.bazaar::before {
-  background-image: none;
-  filter: none;
-}
-.lanes img {
-  object-fit: cover;
-}
-.stage.rendered .world {
-  grid-area: auto;
-  inset: 0 0 auto;
-  height: calc(100% - 82px);
-}
-.stage.rendered .start .art .spot {
-  right: auto;
-  pointer-events: auto;
-}
-.stage.rendered .start[inert] .art .spot {
-  pointer-events: none;
-}
-.rendered .art .spot:is(:hover, :focus-visible)::after {
-  background: radial-gradient(ellipse at 52% 62%, #fff 0, transparent 39%) 0
-    0/33% 98%;
-  filter: none;
-}
-.rendered .scene.market .continue {
-  bottom: 0;
-  margin-bottom: 6px;
-}
-@media (min-width: 721px) {
-  .rendered .journey {
-    width: 42%;
-  }
-}
-@media (max-width: 720px) {
-  .rendered .start .hero {
-    padding-top: 0;
-  }
-  .rendered .start .journey {
-    translate: 0 12px;
-  }
-  .rendered .scene .lanes button:nth-of-type(2) {
-    top: 23%;
   }
 }
