@@ -255,7 +255,78 @@ class System(unittest.TestCase):
         self.assertEqual(
             self.c.post(url, headers=self.h, json={"merge": True}).status_code, 400
         )
-        self.c.post(url, headers=host, json={"merge": True}).raise_for_status()
+
+        snap = self.c.post(url, headers=host, json={}).json()
+        self.assertFalse(snap["members"][0]["mine"])
+        voted = self.c.post(url, headers=self.h, json={"vote": 1}).json()
+        self.assertEqual(voted["ready"], 1)
+        self.assertEqual(
+            self.c.post(
+                url, headers=host, json={"merge": True, "revision": snap["revision"]}
+            ).status_code,
+            400,
+        )
+        self.c.post(
+            url, headers=host, json={"merge": True, "revision": voted["revision"]}
+        ).raise_for_status()
+        self.assertEqual(
+            self.c.post(url, headers=self.h, json={"remove": True}).json()["total"], 0
+        )
+
+    def test_group_host_guard(self):
+        self.fresh(budget=1)
+        host = self.h
+        code = self.c.post("/api/room", headers=host).json()["id"]
+        url = "/api/room/" + code
+        self.fresh()
+        self.preview()
+        rev = self.c.post(url, headers=self.h, json={"add": True}).json()["revision"]
+        self.assertEqual(
+            self.c.post(
+                url, headers=host, json={"merge": True, "revision": rev}
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.c.post("/api/tools/view_cart", headers=host, json={}).json()["total"],
+            0,
+        )
+
+    def test_usual(self):
+        first, second = self.call("search_restaurants")["items"][:2]
+        for item in (first, first, second):
+            self.call("add_to_cart", dish_id=item["id"])
+            self.call(
+                "place_order",
+                confirmation_id=self.call("preview_order")["confirmation_id"],
+            )
+        self.assertEqual(self.chat("my usual")["choices"][0]["id"], first["id"])
+        self.assertEqual(self.chat("repeat")["choices"][0]["id"], second["id"])
+        self.assertTrue(self.chat("my usual under 1")["clarify"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        self.fresh()
+        self.assertTrue(self.chat("my usual")["clarify"])
+
+    def test_cancelled_memory(self):
+        order = self.call("place_order", confirmation_id=self.preview())
+        self.call("cancel_order", order_id=order["order_id"])
+        self.assertTrue(self.chat("my usual")["clarify"])
+
+    def test_recommendations(self):
+        from app import recommend
+
+        p = self.c.get("/api/profile", headers=self.h).json()
+        for temp, rain, hour, reason in [
+            (23, True, 16, "Rainy day"),
+            (None, False, 8, "Breakfast"),
+            (34, False, 12, "Hot outside"),
+        ]:
+            choice = recommend(p, temp, rain, hour)
+            self.assertEqual(choice["reason"], reason)
+            self.assertTrue(
+                self.call("search_restaurants", query=choice["pick"])["items"]
+            )
+        self.assertIsNone(recommend({**p, "budget": 1}, 30, False, 12)["pick"])
 
 
 if __name__ == "__main__":

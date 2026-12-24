@@ -123,6 +123,43 @@ function tilt(e: React.PointerEvent<HTMLElement>) {
     ((e.clientX - b.left) / b.width - 0.5) * 12 + "deg",
   );
 }
+const stages = [
+  "PLACED",
+  "ACCEPTED",
+  "PREPARING",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+];
+function Tracker({ order, open }: { order: any; open?: () => void }) {
+  const step = stages.indexOf(order.status);
+  return (
+    <div className="tracking" role="status">
+      <div className="row">
+        <strong>{order.status.replaceAll("_", " ")}</strong>
+        <span>₹{order.total}</span>
+      </div>
+      {step >= 0 && (
+        <div className="stages" aria-hidden="true">
+          {stages.map((stage, i) => (
+            <span className={i <= step ? "filled" : ""} key={stage} />
+          ))}
+        </div>
+      )}
+      <div className="row">
+        <small>
+          {step < 0
+            ? "Cancelled"
+            : step === 4
+              ? "Delivered"
+              : "Next · " +
+                stages[step + 1].toLowerCase().replaceAll("_", " ")}{" "}
+          · Simulation
+        </small>
+        {open && <button onClick={open}>Orders →</button>}
+      </div>
+    </div>
+  );
+}
 function App() {
   const [p, P] = useState<any>(),
     [h, H] = useState<any>(),
@@ -147,6 +184,15 @@ function App() {
     [listen, Listening] = useState(false),
     [timeLimit, Time] = useState(0),
     [rating, Rating] = useState(0);
+  const recorder = useRef<any>(null),
+    requestId = useRef(0);
+  useEffect(
+    () => () => {
+      recorder.current?.abort();
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
   const bottom = useRef<HTMLDivElement>(null);
   async function refresh() {
     B(await tool("view_cart"));
@@ -168,7 +214,12 @@ function App() {
   useEffect(() => {
     if (!p) return;
     let ac = new AbortController();
-    api("weather").then(W);
+    W(null);
+    api("weather")
+      .then((w) => {
+        if (!ac.signal.aborted) W(w);
+      })
+      .catch(() => {});
     (async () => {
       while (!ac.signal.aborted) {
         try {
@@ -225,8 +276,11 @@ function App() {
     }
   }, [search, page, p, timeLimit, rating]);
   async function share(a = {}) {
-    G(await api("room/" + room, a));
+    const seq = ++requestId.current;
+    const response = await api("room/" + room, a);
+    if (seq === requestId.current) G(response);
     if (a["merge"]) {
+      C([]);
       await refresh();
       go("Bag");
       window.scrollTo(0, 0);
@@ -234,13 +288,26 @@ function App() {
   }
   useEffect(() => {
     if (room && page === "Group" && p) {
-      share();
-      let timer = setInterval(() => share(), 5000);
-      return () => clearInterval(timer);
+      let stop = false,
+        timer: number;
+      const poll = async () => {
+        try {
+          await share();
+        } catch (e) {
+          if (!stop) E(e.message);
+          return;
+        }
+        if (!stop) timer = window.setTimeout(poll, 5000);
+      };
+      poll();
+      return () => {
+        stop = true;
+        clearTimeout(timer);
+      };
     }
   }, [room, page, p]);
   async function send(t = text) {
-    if (!t.trim() || busy) return;
+    if (!t.trim() || busy || recorder.current) return;
     T("");
     go("Ask Genie");
     F(true);
@@ -272,6 +339,11 @@ function App() {
     }
   }
   function speak() {
+    if (recorder.current) {
+      recorder.current.stop();
+      return;
+    }
+    window.speechSynthesis?.cancel();
     const Rec =
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
@@ -280,16 +352,25 @@ function App() {
       return;
     }
     const rec = new Rec();
+    recorder.current = rec;
     rec.lang = "en-IN";
     rec.onresult = (e) => {
-      V(true);
-      T(e.results[0][0].transcript);
+      V(!!window.speechSynthesis);
+      T(e.results[0][0].transcript.trim());
       go("Ask Genie");
     };
     rec.onerror = () => E("Microphone unavailable. You can type instead.");
-    rec.onend = () => Listening(false);
+    rec.onend = () => {
+      recorder.current = null;
+      Listening(false);
+    };
     Listening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      rec.onend();
+      E("Could not start your microphone. You can type instead.");
+    }
   }
   async function profile(a: any) {
     await api("profile", a, "PATCH");
@@ -365,14 +446,16 @@ function App() {
       />
       <button
         type="button"
-        aria-label="Voice input"
+        aria-label={listen ? "Stop listening" : "Voice input"}
+        aria-pressed={listen}
+        disabled={busy}
         className="mic"
         onClick={speak}
       >
-        {mic}
+        {listen ? "■" : mic}
       </button>
       {text && (
-        <button disabled={busy} aria-label="Send">
+        <button disabled={busy || listen} aria-label="Send">
           ➜
         </button>
       )}
@@ -461,7 +544,10 @@ function App() {
       </div>
     );
   }
-  const status = orders[0];
+  const status =
+    orders.find((o) => stages.slice(0, 4).includes(o.status)) || orders[0];
+  const mine = group?.members.find((m) => m.mine);
+
   return (
     <>
       {splash && loader}
@@ -575,8 +661,16 @@ function App() {
                 {meal} ideas →
               </button>
               {weather?.pick && (
-                <button onClick={() => explore(weather.pick)}>
-                  {weather.temp}°C · Try {weather.pick} / Open-Meteo
+                <button
+                  onClick={() => {
+                    Time(0);
+                    Rating(0);
+                    explore(weather.pick);
+                  }}
+                >
+                  {weather.temp != null ? weather.temp + "°C · " : ""}
+                  {weather.reason} · {weather.pick} · ₹{weather.price}
+                  {weather.temp != null ? " / Open-Meteo" : ""}
                 </button>
               )}
               <button onClick={() => go("Group")}>Start a group order ↗</button>
@@ -636,15 +730,22 @@ function App() {
               <h2>
                 {mascot} Ask <i>Genie</i>
               </h2>
-              <button className="light" onClick={() => V(!voice)}>
+              <button
+                className="light"
+                aria-pressed={voice}
+                onClick={() => {
+                  if (!window.speechSynthesis) {
+                    E("Voice playback unavailable in this browser.");
+                    return;
+                  }
+                  if (voice) window.speechSynthesis.cancel();
+                  V(!voice);
+                }}
+              >
                 Voice {voice ? "on" : "off"}
               </button>
             </div>
-            {status && (
-              <button className="lime" onClick={() => go("Orders")}>
-                Latest order · {status.status.replaceAll("_", " ")}
-              </button>
-            )}
+            {status && <Tracker order={status} open={() => go("Orders")} />}
             {!chat.length && (
               <>
                 <p>Tell me your taste, budget or deadline.</p>
@@ -794,9 +895,7 @@ function App() {
           {orders.map((o) => (
             <section key={o.order_id}>
               <small>{o.order_id}</small>
-              <h3>
-                {o.status.replaceAll("_", " ")} · ₹{o.total}
-              </h3>
+              <Tracker order={o} />
               {o.items.map((i) => (
                 <p key={i.id}>
                   {i.name} × {i.quantity}
@@ -982,25 +1081,73 @@ function App() {
               >
                 Copy invite
               </button>
+              <button
+                className="plain"
+                onClick={() => {
+                  location.hash = "";
+                  R("");
+                  G(null);
+                }}
+              >
+                Exit group view
+              </button>
+              {group && (
+                <div className="tracking">
+                  <div className="row">
+                    <strong>
+                      {group.city} · {group.ready}/{group.members.length} ready
+                    </strong>
+                    <strong>₹{group.total}</strong>
+                  </div>
+                  <p>
+                    Share a snapshot of your bag. Share again after edits. The
+                    host reviews the final order.
+                  </p>
+                  <button onClick={() => explore("")}>Choose dishes →</button>
+                </div>
+              )}
               <div className="controls">
-                <input value={name} onChange={(e) => N(e.target.value)} />
+                <input
+                  aria-label="Group display name"
+                  maxLength={30}
+                  value={name}
+                  onChange={(e) => N(e.target.value)}
+                />
                 <button onClick={() => share({ add: true, name })}>
-                  Share my bag
+                  {mine ? "Update my picks" : "Share my bag"}
                 </button>
               </div>
               {group?.members.map((m, i) => (
                 <section key={i}>
                   <strong>
-                    {m.name} · ₹{m.total}
+                    {m.name}
+                    {m.mine ? " (you)" : ""} · ₹{m.total}
                   </strong>
                   <p>{m.items.join(", ")}</p>
                   {m.vote === 1 ? "Ready" : "Waiting"}
                 </section>
               ))}
-              <button onClick={() => share({ vote: 1 })}>Vote ready</button>{" "}
+              {mine && (
+                <div className="controls">
+                  <button onClick={() => share({ vote: mine.vote ? 0 : 1 })}>
+                    {mine.vote ? "Not ready" : "Vote ready"}
+                  </button>
+                  <button
+                    className="light"
+                    onClick={() => share({ remove: true })}
+                  >
+                    Withdraw my picks
+                  </button>
+                </div>
+              )}
               {group?.host && (
-                <button onClick={() => share({ merge: true })}>
-                  Replace my bag with group picks
+                <button
+                  disabled={!group.total}
+                  onClick={() =>
+                    share({ merge: true, revision: group.revision })
+                  }
+                >
+                  Replace my bag with group picks · ₹{group.total}
                 </button>
               )}
             </>

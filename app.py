@@ -52,8 +52,14 @@ async def auth(req: Request, next_call):
 
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",")
-    + [os.environ[k] for k in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL") if os.getenv(k)]
+    allowed_hosts=os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(
+        ","
+    )
+    + [
+        os.environ[k]
+        for k in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL")
+        if os.getenv(k)
+    ]
     + (["twiggy-genie.vercel.app"] if os.getenv("VERCEL") else []),
 )
 ph = PasswordHasher()
@@ -74,7 +80,10 @@ def grant(s, u):
 @app.get("/api/health")
 def health():
     return dict(
-        ok=True, cities=cities, storage="temporary" if temporary else db.dialect.name, agent="Groq" if os.getenv("GROQ_API_KEY") else "Local"
+        ok=True,
+        cities=cities,
+        storage="temporary" if temporary else db.dialect.name,
+        agent="Groq" if os.getenv("GROQ_API_KEY") else "Local",
     )
 
 
@@ -160,13 +169,17 @@ async def events():
     async def updates():
         prev = None
         for _ in range(25):
-            orders = history()
+            orders = await asyncio.to_thread(history)
             if orders != prev:
                 yield "data: " + json.dumps(orders) + "\n\n"
             prev = orders
             await asyncio.sleep(2)
 
-    return StreamingResponse(updates(), media_type="text/event-stream")
+    return StreamingResponse(
+        updates(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/tools/{name}")
@@ -189,24 +202,50 @@ def share(code: str, a: dict):
         r = s.scalar(select(Room).where(Room.id == code).with_for_update())
         require(r, "Room unavailable")
         parts = r.contributions.copy()
-        if a.get("add"):
+        require(
+            sum(bool(a.get(k)) for k in ("merge", "remove", "add")) + ("vote" in a)
+            <= 1,
+            "Choose one group action",
+        )
+        host = s.get(User, r.owner)
+
+        def revision():
+            return digest(json.dumps(parts, sort_keys=True))
+
+        if a.get("merge"):
+            require(u.id == r.owner, "Only the host can import")
+            require(
+                a.get("revision") == revision(),
+                "Group picks changed. Refresh and review the new total.",
+            )
+        if a.get("remove"):
+            parts.pop(u.id, None)
+        elif a.get("add"):
             require(u.cart, "Add a dish first")
+            require(
+                u.profile["city"] == host.profile["city"],
+                "Switch to the host city before sharing.",
+            )
+            receipt(u, u.cart)
             parts[u.id] = {
                 "cart": u.cart,
-                "name": str(a.get("name", "Friend"))[:30],
+                "name": str(a.get("name", "")).strip()[:30] or "Friend",
                 "vote": 0,
             }
-        if "vote" in a and u.id in parts:
+        elif "vote" in a:
+            require(u.id in parts and a["vote"] in (0, 1), "Share a bag before voting")
             parts[u.id] = {**parts[u.id], "vote": int(a["vote"])}
-        r.contributions = parts
+        if parts != r.contributions:
+            r.contributions = parts
         c = {}
         members = []
-        for part in parts.values():
+        for member, part in parts.items():
             for k, n in part["cart"].items():
                 c[k] = c.get(k, 0) + n
             members.append(
                 dict(
                     name=part["name"],
+                    mine=member == u.id,
                     vote=part["vote"],
                     total=sum(dishes[k]["price"] * n for k, n in part["cart"].items()),
                     items=[
@@ -219,12 +258,23 @@ def share(code: str, a: dict):
             for person in parts:
                 receipt(s.get(User, person), parts[person]["cart"])
             update(u, c)
-        return dict(host=u.id == r.owner, members=members)
+            u.memory = {}
+        return dict(
+            host=u.id == r.owner,
+            members=members,
+            city=host.profile["city"],
+            revision=revision(),
+            total=sum(m["total"] for m in members),
+            ready=sum(m["vote"] for m in members),
+        )
 
 
 @app.get("/api/weather")
 async def weather():
-    a, b = origin(profile())
+    p = profile()
+    a, b = origin({"city": p["city"]})
+    temp = None
+    rain = False
     try:
         async with httpx.AsyncClient(timeout=3) as client:
             w = (
@@ -237,16 +287,61 @@ async def weather():
                     },
                 )
             ).json()["current"]
-            return {
-                "temp": w["temperature_2m"],
-                "pick": "pav"
-                if w["precipitation"]
-                else "desserts"
-                if w["temperature_2m"] > 30
-                else "dosa",
-            }
-    except Exception:
-        return {}
+            temp = float(w["temperature_2m"])
+            rain = float(w["precipitation"]) > 0
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, ImportError):
+        temp = None
+    hour = time.gmtime(time.time() + 19800).tm_hour
+    return recommend(p, temp, rain, hour)
+
+
+def recommend(p, temp, rain, hour):
+    meal = (
+        "Breakfast"
+        if hour < 11
+        else "Lunch"
+        if hour < 16
+        else "Snack time"
+        if hour < 19
+        else "Dinner"
+    )
+    reason = meal
+    terms = {
+        "Breakfast": ["dosa", "idli"],
+        "Lunch": ["thali", "rice"],
+        "Snack time": ["chaat", "pav"],
+        "Dinner": ["biryani", "dal"],
+    }[meal]
+    if temp is not None and rain:
+        reason = "Rainy day"
+        terms = ["pav", "chai", "samosa", "dal"]
+    elif temp is not None and temp > 30:
+        reason = "Hot outside"
+        terms = [
+            "lassi",
+            "kulfi",
+            "ice cream",
+            "raita",
+            "salad",
+            "fruit custard",
+            "rasmalai",
+            "lemon rice",
+        ]
+    elif temp is not None and temp < 18:
+        reason = "Cool outside"
+        terms = ["soup", "chai", "dal", "pav"]
+    eligible = find(p, max_price=p["budget"])
+    for term in terms:
+        dish = next((d for d in eligible if term in d["name"].lower()), None)
+        if dish:
+            return dict(
+                temp=temp, reason=reason, pick=dish["name"], price=dish["price"]
+            )
+    if eligible:
+        return dict(
+            temp=temp, reason=meal, pick=eligible[0]["name"], price=eligible[0]["price"]
+        )
+    return dict(temp=temp, reason=meal, pick=None)
 
 
 from agent import stream
@@ -267,7 +362,15 @@ from fastapi.responses import FileResponse
 def index():
     if temporary:
         from fastapi.responses import HTMLResponse
-        return HTMLResponse((root/"web/index.html").read_text().replace("<body>",'<body><div style="background:#d0fb80;text-align:center;padding:6px;font-size:14px">Demo · Temporary sessions. Use sample details only.</div>'))
+
+        return HTMLResponse(
+            (root / "web/index.html")
+            .read_text()
+            .replace(
+                "<body>",
+                '<body><div style="background:#d0fb80;text-align:center;padding:6px;font-size:14px">Demo · Temporary sessions. Use sample details only.</div>',
+            )
+        )
     return FileResponse(root / "web/index.html")
 
 

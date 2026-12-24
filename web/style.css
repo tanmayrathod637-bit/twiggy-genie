@@ -864,3 +864,35 @@ footer {
     min-height: calc(100dvh - 92px);
   }
 }
+.tracking {
+  margin: 12px 0;
+  padding: 18px;
+  background: #ffe4a2;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+.tracking button {
+  font-size: 14px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.stages {
+  display: flex;
+  gap: 5px;
+  margin: 12px 0;
+}
+.stages span {
+  flex: 1;
+  height: 7px;
+  background: #fff9ed;
+  border-radius: 10px;
+}
+.stages .filled {
+  background: var(--ink);
+  animation: arrive 0.35s ease both;
+}
+.mic[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--milk);
+  box-shadow: 0 0 0 4px var(--gold);
+}

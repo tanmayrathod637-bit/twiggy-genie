@@ -21,3 +21,9 @@ Status is derived from elapsed time in 30-second steps. SSE reconnects every 50 
 ## Exposure and limits
 
 Use TLS, a strict ALLOWED_HOSTS list, external rate limits for anonymous sessions, login and chat, and a managed database. Do not put real credentials or personal addresses in demo data. Room links are bearer invitations, including read access to shared names and items. Only the host imports the snapshot and reviews the order. A vote indicates readiness, not authority. There is no payment splitting, expiring invite UI, distributed rate limit, or automated retention job yet. A production release would also move browser tokens out of local storage and add account recovery and migrations.
+
+## Shared meals and personalisation
+
+Group links disclose shared names, dishes, prices, readiness and host city to link holders. The host imports a snapshot with its revision. Changes invalidate an old revision. Import checks contributors' individual picks against their current profiles and the combined cart against the host profile. It replaces the host cart and clears prior approvals. Links do not expire automatically.
+
+Genie ranks dish IDs by appearances across the last 30 non-cancelled orders, newest first on ties. It checks up to three candidates through search_restaurants against the current filters. The “repeat” shortcut considers only the last order. Neither shortcut places an order.

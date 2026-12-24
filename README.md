@@ -48,7 +48,7 @@ The first runs independently against a temporary SQLite database. The other two 
 | Mean tool calls per task | 4.15 |
 | Mean task time | 436.4 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 17 / 17 |
+| Backend regression tests | 21 / 21 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -71,3 +71,11 @@ Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations a
 Try “mujhe teekha khana chahiye bina peanut”, “pehli”, “isko do kar do”, “kam teekha dikhao”, then “first”. Check the new preview before confirming. Say “nahi” to dismiss the confirmation. Use “reset” to forget conversational filters while keeping the cart and profile. Each new selection clears the previous chat approval. A guest with several cart lines can answer a quantity clarification with “first” or “second”.
 
 Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives only the current request and a search schema. Avoid personal details in chat.
+
+## Bonus feature walkthrough
+
+- Tap the microphone in a supporting browser, allow access and dictate a dish. Check the transcript and press Send. Voice playback uses the browser voice when available. A spoken confirmation also requires sending the draft.
+- Open Group and create a link. In a separate browser profile, open the invite, choose the same city, add dishes and share the bag. Share again to update, vote ready or withdraw. The host sees the combined total and can replace their bag with the group picks. Votes are informational. Import and checkout are separate actions.
+- After ordering, ask for “my usual” to see a frequent dish or “repeat” for a suggestion from the last order. Cancelled orders are excluded. Both paths ask for a selection and checkout confirmation.
+- Discover uses Open-Meteo at the city centre estimated from restaurant coordinates. If weather is unavailable, recommendations use Indian meal times. Dietary filters and the profile budget apply.
+- Watch the status bar in chat or Orders. The simulator advances every 30 seconds and the authenticated event stream pushes changes. No real food is purchased.

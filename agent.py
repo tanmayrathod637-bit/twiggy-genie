@@ -197,8 +197,23 @@ async def model(t, meta):
 
 async def respond(t, call, meta):
     t = t.strip().lower().strip(" .!?")
+    familiar = bool(re.search(r"\b(usual|repeat|wahi purana|roz wala)\b", t))
+    counts = {}
     with transaction() as (s, u):
         p = u.profile
+        if familiar:
+            past = s.scalars(
+                select(Order)
+                .where(Order.owner == u.id, Order.cancelled == None)
+                .order_by(Order.created.desc())
+                .limit(30)
+            )
+            for order in past:
+                for item in order.receipt["items"]:
+                    k = item["id"]
+                    counts[k] = counts.get(k, 0) + 1
+                if "repeat" in t:
+                    break
         memory = u.memory.copy()
         last = s.scalar(
             select(Order)
@@ -433,10 +448,8 @@ async def respond(t, call, meta):
             await call("edit_cart", dish_id=old["id"], quantity=n)
             return await preview() if n else answer(say("Removed.", "Hata diya."))
         t = edit["dest"]
-    if "usual" in t or "repeat" in t:
-        if not last:
-            return answer("No past order yet. Kya khaoge?", clarify=True)
-        t = last.receipt["items"][0]["name"].lower()
+    if familiar and not counts:
+        return answer("No past order yet. Kya khaoge?", clarify=True)
     if not old and t in [
         "something nice",
         "something",
@@ -480,6 +493,7 @@ async def respond(t, call, meta):
         args["exclude"] = sorted(set(args.get("exclude", []) + ["soy"]))
     if (
         not restaurant
+        and not familiar
         and not old
         and (
             not args
@@ -499,7 +513,7 @@ async def respond(t, call, meta):
         }
         if args.get("exclude") == []:
             args.pop("exclude")
-    if not args and not old:
+    if not args and not old and not familiar:
         return answer(
             say(
                 "Which dish or cuisine would you like?",
@@ -542,6 +556,40 @@ async def respond(t, call, meta):
         items = (await call("search_restaurants", **search))["items"]
         return [i for i in items if not old or i["id"] != old["id"]][:3]
 
+    if familiar:
+        # Check exact historical IDs against current menu, profile and conversational limits.
+        ranked = sorted(counts, key=counts.get, reverse=True)
+        eligible = [
+            k
+            for k in ranked
+            if k in dishes
+            and (
+                not restaurant
+                or restaurants[dishes[k]["restaurant_id"]]["name"].lower() == name
+            )
+            and (
+                not args.get("query")
+                or args["query"] in dishes[k]["name"].lower()
+                or restaurant
+            )
+        ]
+        for k in eligible[:3]:
+            results = await call(
+                "search_restaurants", **{**args, "query": dishes[k]["name"]}
+            )
+            item = next((i for i in results["items"] if i["id"] == k), None)
+            if item:
+                save(ids=[k], qty=n, replace=old and old["id"])
+                return answer(
+                    f"{item['name']} from {item['restaurant']} · ₹{item['price'] * n}. "
+                    + say("Tap Add to review.", "Review ke liye Add dabao."),
+                    choices=[item],
+                    quantity=n,
+                    old=old,
+                )
+        return answer(
+            "No recent favourite fits these limits. Try something else?", clarify=True
+        )
     matches = await options_for(args)
     if not matches:
         # Offer a different dish only with the same strict price, time and dietary filters.
