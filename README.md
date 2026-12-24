@@ -48,7 +48,7 @@ The first runs independently against a temporary SQLite database. The other two 
 | Mean tool calls per task | 4.15 |
 | Mean task time | 436.4 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 24 / 24 |
+| Backend regression tests | 29 / 29 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -70,7 +70,7 @@ Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations a
 
 Try “mujhe teekha khana chahiye bina peanut”, “pehli”, “isko do kar do”, “kam teekha dikhao”, then “first”. Check the new preview before confirming. Say “nahi” to dismiss the confirmation. Use “reset” to forget conversational filters while keeping the cart and profile. Each new selection clears the previous chat approval. A guest with several cart lines can answer a quantity clarification with “first” or “second”.
 
-Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives only the current request and a search schema. Avoid personal details in chat.
+Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives the current request, a search schema and a summary of previous spice, texture and price sorting preferences. It cannot set numeric budgets or call checkout. Avoid personal details in chat.
 
 ## Bonus feature walkthrough
 
@@ -83,3 +83,7 @@ Groq is optional. The app caps attempts at three per user per minute, six global
 ## Food preferences in voice transcripts
 
 Try “Kuchh krunchi ho, thoda sa tika aur saste budget mein”. Genie interprets “thoda teekha” as spice level 2–3 out of 5. “Sasta” sorts eligible dishes by price without inventing a budget. The optional MCP search flags are crunchy and cheapest_first. Texture is inferred from typical dish names because the dataset has no texture labels. When only the texture constraint fails, the agent can offer labelled alternatives while keeping diet, allergen, price and ETA filters.
+
+## Correcting a search
+
+“Under ₹2” imposes a hard limit. “Do rupees ka nahi, kuch sasta” clears that chat limit and sorts affordable options within the profile budget. “₹2 nahi 200” sets a new cap of ₹200 or the profile budget, whichever is lower. If Genie asks for a new limit, you can reply with just the amount. “Reset budget” clears the chat cap without changing the cart or dietary filters. Follow up with “which one is fastest” to compare visible dishes or “aur dikhao” for other matches.

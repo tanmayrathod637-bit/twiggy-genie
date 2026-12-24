@@ -19,6 +19,83 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_chat_price_correction(self):
+        from unittest.mock import patch
+
+        self.fresh(budget=500, allergens=["peanut"])
+        self.assertTrue(self.chat("under ₹2")["refused"])
+        with patch("agent.model", return_value={"max_price": 2, "intent": "refine"}):
+            failed = self.chat(
+                "Yaar thoda sa tadka lagaaya badhiya ekdam teekha sa thoda aur sasta hona chaahiye."
+            )
+        self.assertIn("₹500", failed["text"])
+        corrected = self.chat("Do rupees ka nahi kuchh sasta cost Kam hona chaahiye?")
+        follow = self.chat("spicy")
+        self.assertNotEqual(corrected["text"], follow["text"])
+        for response in [corrected, follow]:
+            prices = [x["price"] for x in response["choices"]]
+            self.assertEqual(prices, sorted(prices))
+            for d in response["choices"]:
+                self.assertLessEqual(d["price"], 500)
+                self.assertGreaterEqual(d["spice_level"], 4)
+                self.assertNotIn("peanut", d["allergens"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+
+    def test_budget_reply(self):
+        self.chat("spicy under ₹2")
+        reply = self.chat("200")
+        self.assertTrue(
+            all(d["price"] <= 200 and d["spice_level"] >= 4 for d in reply["choices"])
+        )
+        self.assertTrue(self.chat("₹200 nahi ₹1")["refused"])
+        self.assertTrue(self.chat("spicy")["refused"])
+        self.assertTrue(self.chat("reset budget")["choices"])
+
+    def test_prior_choices(self):
+        first = self.chat("spicy veg under 400")
+        fastest = self.chat("which one is fastest")
+        self.assertIn(
+            min(first["choices"], key=lambda d: d["eta"])["name"], fastest["text"]
+        )
+        more = self.chat("aur dikhao")
+        self.assertFalse(
+            {x["id"] for x in first["choices"]} & {x["id"] for x in more["choices"]}
+        )
+        self.assertEqual(self.call("view_cart")["total"], 0)
+
+    def test_model_budget_and_context(self):
+        from unittest.mock import patch
+
+        self.chat("spicy under 180")
+        with patch(
+            "agent.model",
+            return_value={"max_price": 2, "intent": "refine", "cheapest_first": True},
+        ) as model:
+            result = self.chat("something similar please")
+        self.assertEqual(model.call_args.args[2], {"min_spice": 4})
+        self.assertTrue(
+            all(
+                2 < i["price"] <= 180 and i["spice_level"] >= 4
+                for i in result["choices"]
+            )
+        )
+
+    def test_price_language(self):
+        from agent import budget_change
+
+        for text, expected in [
+            ("do dosa", 500),
+            ("not ₹2, under ₹150", 150),
+            ("under 30 minutes under 200", 200),
+            ("under ₹2", 2),
+            ("₹2 nahi 250", 250),
+            ("do sau rupaye", 200),
+            ("not two rupees, three hundred", 300),
+            ("5000 rupees", 500),
+            ("ekdam sasta", 500),
+        ]:
+            self.assertEqual(budget_change(text, 500, 500)[0], expected, text)
+
     def test_voice_preferences(self):
         from unittest.mock import patch
         from tools_api import usually_crisp

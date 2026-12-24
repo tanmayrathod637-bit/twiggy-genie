@@ -53,18 +53,85 @@ def normalise_speech(t):
     return t
 
 
+# An amount is a hard cap only when the user actually states it as money.
+# Never convert "do dosa", a spice rating or a delivery deadline into a price.
+def budget_change(text, current, profile_limit):
+    hundreds = {
+        "ek": 1,
+        "one": 1,
+        "do": 2,
+        "two": 2,
+        "teen": 3,
+        "three": 3,
+        "char": 4,
+        "chaar": 4,
+        "four": 4,
+        "paanch": 5,
+        "panch": 5,
+        "five": 5,
+    }
+    text = re.sub(
+        r"\b(" + "|".join(hundreds) + r") (?:sau|hundred)\b",
+        lambda m: str(hundreds[m[1]] * 100),
+        text,
+    )
+    text = re.sub(r"\b(?:do|two) (?=rupees?|rupay|rupye|rs\b)", "2 ", text)
+    text = re.sub(r"(?<=₹)\s*(\d+),(\d{3})\b", r"\1\2", text)
+    text = re.sub(
+        r"\b(?:under|below|within|maximum|max|less than|up to)\s+\d+\s*(?:minutes?|mins?)\b",
+        " ",
+        text,
+    )
+    amount = r"(?:₹|rs\.?\s*|inr\s*)?\s*(\d+)\s*(?:rupees?|rupaye?|rupye|rs\b)?"
+    rejected = []
+
+    def reject(m):
+        rejected.append(int(m[1]))
+        return " "
+
+    text = re.sub(r"(?:\bnot\s+|\bgalat\s+)" + amount + r"(?!\d)", reject, text)
+    text = re.sub(
+        amount + r"\s*(?:ka |ki |ke |wala )?(?:nahi+n?|nhi|nahin|mat rakho)\b",
+        reject,
+        text,
+    )
+    clear = current in rejected or bool(
+        re.search(
+            r"\b(?:reset budget|clear budget|remove (?:the )?(?:budget|price limit)|profile budget|budget (?:hatao|reset|galat|bhool jao)|no budget limit|forget (?:the |my )?budget)\b",
+            text,
+        )
+    )
+    matches = re.search(
+        r"(?:under|below|within|budget(?: is| of| hai)?|maximum|max|₹|rs\.?|less than|up to|inr)\s*(?:₹|rs\.?)?\s*(\d+)|"
+        r"(\d+)\s*(?:rs\b|rupees?|rupaye?|rupye|ke andar|se kam|tak\b)",
+        text,
+    )
+    if matches:
+        value = int(matches[1] or matches[2])
+        return min(value, profile_limit), True, clear
+    if rejected:
+        replacement = re.search(
+            r"^[ ,]*(?:budget |actually |i meant |make it )?(\d+)\b(?!\s*(?:min|dosa|paneer|items?))",
+            text,
+        )
+        if replacement:
+            return min(int(replacement[1]), profile_limit), True, True
+    return (profile_limit if clear else current), False, clear
+
+
+def refine(previous, current):
+    merged = previous.copy()
+    if "min_spice" in current or "max_spice" in current:
+        merged.pop("min_spice", None)
+        merged.pop("max_spice", None)
+    return {**merged, **current}
+
+
 def parse(t):
     args = {}
-    for k, pat in [
-        (
-            "max_price",
-            r"(?:under|below|within|budget|₹|rs\.?|less than)\s*([0-9]+)|([0-9]+)\s*(?:rs|rupees|ke andar|se kam)",
-        ),
-        ("max_eta", r"(\d+)\s*(?:min|minute)"),
-    ]:
-        m = re.search(pat, t)
-        if m:
-            args[k] = int(next(x for x in m.groups() if x))
+    eta_match = re.search(r"(\d+)\s*(?:min|minute)", t)
+    if eta_match:
+        args["max_eta"] = int(eta_match[1])
     deadline = re.search(
         r"(?:by |before |at |meeting )(\d{1,2})(?::(\d\d))?\s*(am|pm)", t
     )
@@ -165,14 +232,15 @@ class SearchHint(BaseModel):
     cuisine: str = Field(default="", max_length=40)
     min_spice: int = Field(default=0, ge=0, le=5)
     max_spice: int = Field(default=5, ge=0, le=5)
-    max_price: int = Field(default=0, ge=0)
-    max_eta: int = Field(default=0, ge=0)
+    intent: Literal["search", "refine", "new_search", "alternatives"] = "search"
+    crunchy: bool = False
+    cheapest_first: bool = False
     veg_only: bool = False
     jain: bool = False
     exclude: list[str] = Field(default_factory=list, max_length=12)
 
 
-async def model(t, meta):
+async def model(t, meta, summary=None):
     if not os.getenv("GROQ_API_KEY"):
         return {}
     if len(t) > 500 or not reserve():
@@ -187,7 +255,8 @@ async def model(t, meta):
         messages=[
             {
                 "role": "system",
-                "content": "Convert this food request to one search. Translate Hinglish. Use English dish name only for query. No personal details. Use empty query for broad requests.",
+                "content": "Interpret Hinglish food requests as one search. Decide whether the user is refining prior preferences, asking for alternatives or starting a new search. Return only requested changes. Sasta means cheapest_first. Tadka, chatpata and craving descriptions are tastes, not dish names. Omit query and cuisine unless a specific dish or cuisine is requested. Never set prices or order. Previous preference summary is "
+                + json.dumps(summary or {}),
             },
             {"role": "user", "content": t},
         ],
@@ -268,19 +337,34 @@ async def respond(t, call, meta):
     )
     cap = min(p["budget"], memory.get("cap", p["budget"]))
     filters = memory.get("filters", {})
+    context = memory.get("context", {})
+    prefix = ""
+    if context.get("ask_budget") and re.fullmatch(r"\d+(?: tak)?", t):
+        t = "budget " + t
 
     def say(en, hindi):
         return hindi if hi else en
 
     def save(**fields):
         with transaction() as (_, user):
-            user.memory = dict(hi=hi, filters=filters, cap=cap, **fields)
+            user.memory = dict(
+                hi=hi, filters=filters, cap=cap, context=context, **fields
+            )
 
     def answer(text, **kw):
-        return dict(text=text, **kw)
+        return dict(text=prefix + text, **kw)
 
     async def preview():
         result = await call("preview_order")
+        if result["total"] > cap:
+            save()
+            return answer(
+                say(
+                    f"Your bag costs ₹{result['total']}, above your ₹{cap} limit. What should I remove?",
+                    f"Cart ₹{result['total']} ka hai aur limit ₹{cap} hai. Kya hataun?",
+                ),
+                refused=True,
+            )
         save(pending=result["confirmation_id"])
         return answer(
             f"₹{result['total']} · {result['eta']} min. "
@@ -368,6 +452,39 @@ async def respond(t, call, meta):
     ) or re.fullmatch(r"add d\d+", t)
     ids = memory.get("ids", [])
     pending = memory.get("edit")
+    comparison = re.search(
+        r"\b(fastest|quickest|jaldi|sabse tez|cheapest|sabse sasta|spiciest|sabse teekha)\b",
+        t,
+    )
+    if (
+        ids
+        and comparison
+        and not re.search(
+            r"\d|under|budget|without|bina|no |allerg|avoid|except|veg|jain", t
+        )
+        and (
+            re.search(r"\b(which|kaun|konsa|kaunsa|inme|among|inmein|isme|one)\b", t)
+            or t == comparison[0]
+        )
+    ):
+        field = (
+            "price"
+            if comparison[0] in ("cheapest", "sabse sasta")
+            else "spice_level"
+            if comparison[0] in ("spiciest", "sabse teekha")
+            else "eta"
+        )
+        # Rebuild only the user's displayed options from the server-side catalogue.
+        options = [enrich(dishes[k], p) for k in ids]
+        best = (max if field == "spice_level" else min)(options, key=lambda i: i[field])
+        qty = memory.get("qty", 1)
+        save(ids=ids, qty=qty, replace=memory.get("replace"))
+        return answer(
+            f"{best['name']} · ₹{best['price'] * qty} · {best['eta']} min · Spice {best['spice_level']}/5. "
+            + say("Tap your pick below.", "Neeche se apni choice select karo."),
+            choices=options,
+            quantity=qty,
+        )
     if not pending and (pick or index is not None and (ids or not t.isdigit())):
         if t.startswith("add d"):
             index = ids.index(t[4:].upper()) if t[4:].upper() in ids else -1
@@ -406,7 +523,9 @@ async def respond(t, call, meta):
     )
     remove = t.startswith(("remove", "hatao"))
     mild = bool(re.search("less spicy|kam (?:spicy|teekha|tikha|mirch)", t))
-    cheap = bool(re.search(r"\b(cheaper|aur sast[aei]|isse sast[aei])\b", t))
+    cheap = bool(re.search(r"\b(cheaper|aur sast[aei]|isse sast[aei])\b", t)) and (
+        len(t.split()) <= 5 or bool(re.search("swap|replace|badlo|jagah", t))
+    )
     swap = bool(re.search(r"\b(swap|replace|ki jagah|badlo)\b", t)) or bool(
         lines and (mild or cheap)
     )
@@ -530,28 +649,92 @@ async def respond(t, call, meta):
         )
     if "soy" in p["allergens"] and "chinese" in t:
         args["exclude"] = sorted(set(args.get("exclude", []) + ["soy"]))
-    if (
-        not restaurant
-        and not args.get("crunchy")
-        and not args.get("cheapest_first")
-        and not familiar
+    prior = context.get("search", {})
+    cap, stated, corrected = budget_change(t, cap, p["budget"])
+    follow = (
+        bool(prior)
         and not old
-        and (
-            not args
-            or (
-                not args.get("query")
-                and re.search(r"\b(nashta|nashtay|breakfast|comfort)\b", t)
-            )
+        and not familiar
+        and not restaurant
+        and not (
+            args.get("query")
+            or args.get("cuisine")
+            or re.search(r"\b(new search|start fresh|naya search)\b", t)
         )
+    )
+    more = bool(
+        re.search(
+            r"\b(something else|different options|anything else|other options|aur dikhao|kuch aur|more options|dusra dikhao)\b",
+            t,
+        )
+    )
+    cheap_request = bool(
+        re.search(
+            r"\b(cheaper|kam cost|cost kam|kam price|price kam|kam paise|less expensive)\b",
+            t,
+        )
+    )
+    if cheap_request:
+        args["cheapest_first"] = True
+    # Context sent to the model is restricted to structured preferences, never raw
+    # prior messages, account data, menu descriptions, receipts or confirmation IDs.
+    complex_request = bool(
+        re.search(
+            r"\b(tadka|comfort\w*|nashta|breakfast|nashtay|instead|feel like|mann|mood|craving|jaisa|similar|something like)\b",
+            t,
+        )
+    )
+    if not (restaurant or familiar or old or corrected or more or stated) and (
+        not args or complex_request
     ):
-        hint = await model(t, meta)
+        summary = {
+            k: v
+            for k, v in prior.items()
+            if k in ("min_spice", "max_spice", "crunchy", "cheapest_first")
+        }
+        hint = await model(t, meta, summary)
+        mode = hint.pop("intent", "search")
+        if mode == "alternatives" and prior:
+            more = True
+        if mode == "new_search" and not args:
+            follow = False
+        if mode == "refine" and prior and not args.get("query"):
+            follow = True
+        # Discard inferred numeric limits. The explicit parser owns budget and ETA.
+        for key in ("max_price", "max_eta"):
+            hint.pop(key, None)
+        if "min_spice" in args or "max_spice" in args:
+            hint.pop("min_spice", None)
+            hint.pop("max_spice", None)
+        if (
+            args
+            and not args.get("query")
+            and hint.get("query", "").lower() not in DISH_WORDS
+        ):
+            hint.pop("query", None)
+        if (
+            args
+            and not args.get("cuisine")
+            and hint.get("cuisine", "").lower() not in t
+        ):
+            hint.pop("cuisine", None)
         args = {
             **hint,
             **args,
             "exclude": sorted(set(hint.get("exclude", []) + args.get("exclude", []))),
         }
-        if args.get("exclude") == []:
-            args.pop("exclude")
+        args = {k: v for k, v in args.items() if v or k == "max_spice"}
+    if follow and (args or corrected or more or stated):
+        args = refine(prior, args)
+    if corrected and not args:
+        args["cheapest_first"] = True
+    if stated:
+        args["max_price"] = cap
+    if corrected:
+        prefix = say(
+            f"Got it. I’ll use ₹{cap} as the limit. ",
+            f"Samajh gaya, ab limit ₹{cap} hai. ",
+        )
     if not args and not old and not familiar:
         return answer(
             say(
@@ -570,7 +753,27 @@ async def respond(t, call, meta):
         if quantity
         else (2 if "for two" in t else 1)
     )
+    if follow and not quantity and "for two" not in t:
+        n = context.get("quantity", 1)
     require(1 <= n <= 100, "Quantity must be 1 to 100")
+    preferences = {
+        k: v
+        for k, v in args.items()
+        if k
+        in ("query", "cuisine", "cheapest_first", "crunchy", "min_spice", "max_spice")
+    }
+    same = (
+        preferences == prior
+        and cap == memory.get("cap")
+        and context.get("quantity") == n
+    )
+    previous_ids = (
+        context.get("shown", [])
+        if more or (same and not preferences.get("cheapest_first"))
+        else []
+    )
+    failures = context.get("misses", 0)
+    context = dict(search=preferences, quantity=n)
     filters = {
         **filters,
         **{k: args[k] for k in ("veg_only", "jain", "max_eta") if k in args},
@@ -594,6 +797,10 @@ async def respond(t, call, meta):
     async def options_for(search):
         items = (await call("search_restaurants", **search))["items"]
         items = [i for i in items if not old or i["id"] != old["id"]]
+        if previous_ids:
+            unseen = [i for i in items if i["id"] not in previous_ids]
+            if unseen or more:
+                items = unseen
         if search.get("crunchy") or search.get("cheapest_first"):
             # Keep the top ranked listing for each dish before showing variants.
             unique = {}
@@ -638,6 +845,17 @@ async def respond(t, call, meta):
         )
     matches = await options_for(args)
     if not matches:
+        context["misses"] = failures + 1
+        context["ask_budget"] = cap < p["budget"]
+        save()
+        if more and previous_ids:
+            return answer(
+                say(
+                    "Those were all the matches. Which preference should I change?",
+                    "Itne hi options mile. Kya badalna chahoge?",
+                ),
+                clarify=True,
+            )
         if args.get("crunchy"):
             other = await options_for({k: v for k, v in args.items() if k != "crunchy"})
             if other:
@@ -687,13 +905,44 @@ async def respond(t, call, meta):
                     refused=True,
                     high=total > 2000,
                 )
+        if cap < p["budget"]:
+            if failures:
+                return answer(
+                    say(
+                        f"Your chat limit is ₹{cap}, but your profile allows ₹{p['budget']}. What limit should I use?",
+                        f"Chat mein ₹{cap} ki limit hai, profile mein ₹{p['budget']}. Kitne tak dekhun?",
+                    ),
+                    refused=True,
+                    clarify=True,
+                )
+            return answer(
+                say(
+                    f"No match under ₹{cap}. Change the limit or try another dish?",
+                    f"₹{cap} mein match nahi mila. Budget badalna hai ya dish?",
+                ),
+                refused=True,
+                clarify=True,
+            )
+        if failures:
+            return answer(
+                say(
+                    f"₹{remaining} left. Which dish or delivery time should I try?",
+                    f"₹{remaining} bache hain. Kaunsi dish ya delivery time try karun?",
+                ),
+                refused=True,
+                clarify=True,
+            )
         return answer(
             say(
-                "No match with these limits. Shall I try another dish while keeping your dietary filters?",
-                f"₹{cap} ke budget aur aapke filters mein match nahi mila. Koi aur dish dekhun?",
+                "No match with these filters. Which preference should I change?",
+                f"₹{cap} ke andar match nahi mila. Kya badalna chahoge?",
             ),
             refused=True,
+            clarify=True,
         )
+    context["shown"] = (previous_ids + [x["id"] for x in matches])[-24:]
+    if previous_ids and all(x["id"] not in previous_ids for x in matches):
+        prefix += say("Here are some other options. ", "Ye kuch aur options hain. ")
     save(ids=[x["id"] for x in matches], qty=n, replace=old and old["id"])
     if not old and (
         args.get("crunchy")
@@ -707,13 +956,20 @@ async def respond(t, call, meta):
             taste.append(say("usually crunchy", "kurkura"))
         if (args.get("min_spice"), args.get("max_spice")) == (2, 3):
             taste.append(say("lightly spiced", "thoda teekha"))
-        lead = say(" and ", " aur ").join(taste).capitalize()
         price = first["price"] * n
+        if args.get("min_spice", 0) >= 4:
+            taste.append(say("spicy", "teekha"))
+        lead = say(" and ", " aur ").join(taste).capitalize()
         line = f"{first['name']} · ₹{price}"
         if args.get("cheapest_first"):
             line = say(
                 f"{first['name']} costs the least at ₹{price}",
                 f"Sabse sasta hai {first['name']}, ₹{price} mein",
+            )
+        if same and args.get("cheapest_first") and not more:
+            line = say(
+                f"{first['name']} is ₹{price} for {n}, with spice {first['spice_level']}/5 and an ETA of {first['eta']} min",
+                f"{first['name']} ₹{price} mein, spice {first['spice_level']}/5. Lagbhag {first['eta']} min lagenge",
             )
         return answer(
             (lead + " — " if lead else "")
@@ -732,8 +988,8 @@ async def respond(t, call, meta):
             )
             if old
             else say(
-                f"{len(matches)} matches for {n}. Pick one.",
-                f"₹{cap} ke andar {len(matches)} option mile. Kaunsa add karun?",
+                f"{matches[0]['name']} is ₹{matches[0]['price'] * n} for {n} and takes about {matches[0]['eta']} min. Which would you like?",
+                f"{matches[0]['name']} ₹{matches[0]['price'] * n} mein mil raha hai. Lagbhag {matches[0]['eta']} min lagenge. Kaunsa add karun?",
             )
         )
         + (
