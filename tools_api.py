@@ -63,6 +63,26 @@ def output(**kwargs):
     return Result(**kwargs)
 
 
+# The dataset has no texture column. Only use known dish families as a proxy.
+CRISP_DISHES = frozenset(
+    {
+        "bhel puri",
+        "pani puri",
+        "medu vada",
+        "vada pav",
+        "masala dosa",
+        "mysore masala dosa",
+        "fish fry",
+        "peanut chikki",
+        "dabeli",
+    }
+)
+
+
+def usually_crisp(dish):
+    return dish["name"].split(" (")[0].lower() in CRISP_DISHES
+
+
 @mcp.tool()
 def search_restaurants(
     query: str = "",
@@ -76,9 +96,11 @@ def search_restaurants(
     exclude: list[str] | None = None,
     jain: bool = False,
     city: str = "",
+    crunchy: bool = False,
+    cheapest_first: bool = False,
     limit: Annotated[int, Field(ge=1, le=100)] = 20,
 ) -> Result:
-    """Search open restaurants and eligible dishes in the user's delivery city. Prices INR, ETA minutes."""
+    """Search open restaurants and eligible dishes in the user's delivery city. Prices INR, ETA minutes. Crunchy uses typical dish texture inferred from names."""
     with transaction() as (_, u):
         require(
             not city or city.lower() == u.profile["city"].lower(),
@@ -100,6 +122,10 @@ def search_restaurants(
             exclude=exclude,
             jain=jain,
         )
+        if crunchy:
+            found = [i for i in found if usually_crisp(i)]
+        if cheapest_first:
+            found.sort(key=lambda i: i["price"])
         ids = list(dict.fromkeys(i["restaurant_id"] for i in found))
         return output(
             items=found[:limit],

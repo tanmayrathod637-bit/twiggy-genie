@@ -19,6 +19,47 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_voice_preferences(self):
+        from unittest.mock import patch
+        from tools_api import usually_crisp
+
+        with patch("agent.model") as model:
+            answer = self.chat(
+                "Kuchh aisa jisamen thoda sa krunchi bana ho thoda sa tika ho aur thoda saste budget Mein bhee AA jaye."
+            )
+            model.assert_not_called()
+        items = answer["choices"]
+        self.assertIn("Kaunsa", answer["text"])
+        self.assertTrue(
+            all(usually_crisp(i) and 2 <= i["spice_level"] <= 3 for i in items)
+        )
+        prices = [i["price"] for i in items]
+        self.assertEqual(prices, sorted(prices))
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        self.assertEqual(self.chat("pehli")["preview"]["total"], prices[0])
+
+    def test_constrained_crunch(self):
+        self.fresh(diet="veg", allergens=["peanut"], budget=200)
+        for t in (
+            "kuch kurkura halka teekha 150 ke andar bina moongfali",
+            "crispy slightly spicy and affordable under 150",
+        ):
+            items = self.chat(t)["choices"]
+            for d in items:
+                self.assertEqual(d["veg_type"], "veg")
+                self.assertNotIn("peanut", d["allergens"])
+                self.assertLessEqual(d["price"], 150)
+                self.assertIn(d["spice_level"], [2, 3])
+        self.assertTrue(self.chat("krunchi sasta under 1")["refused"])
+
+    def test_crunch_alternative(self):
+        a = self.chat("kuch crunchy pav bhaji under 300")
+        self.assertTrue(a["substitute"])
+        self.assertTrue(
+            all("Pav Bhaji" in d["name"] and d["price"] <= 300 for d in a["choices"])
+        )
+        self.assertEqual(self.call("view_cart")["total"], 0)
+
     def chat(self, text):
         import json
 
@@ -109,14 +150,14 @@ class System(unittest.TestCase):
                 },
             )
             for _ in range(3):
-                self.assertIn("choices", self.chat("a crispy breakfast"))
-            self.assertTrue(self.chat("a crispy breakfast")["fallback"])
+                self.assertIn("choices", self.chat("a comforting breakfast"))
+            self.assertTrue(self.chat("a comforting breakfast")["fallback"])
             self.assertEqual(post.call_count, 3)
             self.fresh()
             post.return_value = httpx.Response(429, headers={"retry-after": "60"})
-            self.assertTrue(self.chat("a crispy breakfast")["fallback"])
+            self.assertTrue(self.chat("a comforting breakfast")["fallback"])
             self.fresh()
-            self.assertTrue(self.chat("a crispy breakfast")["fallback"])
+            self.assertTrue(self.chat("a comforting breakfast")["fallback"])
             self.assertEqual(post.call_count, 4)
 
     @classmethod

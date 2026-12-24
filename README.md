@@ -48,7 +48,7 @@ The first runs independently against a temporary SQLite database. The other two 
 | Mean tool calls per task | 4.15 |
 | Mean task time | 436.4 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 21 / 21 |
+| Backend regression tests | 24 / 24 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -79,3 +79,7 @@ Groq is optional. The app caps attempts at three per user per minute, six global
 - After ordering, ask for “my usual” to see a frequent dish or “repeat” for a suggestion from the last order. Cancelled orders are excluded. Both paths ask for a selection and checkout confirmation.
 - Discover uses Open-Meteo at the city centre estimated from restaurant coordinates. If weather is unavailable, recommendations use Indian meal times. Dietary filters and the profile budget apply.
 - Watch the status bar in chat or Orders. The simulator advances every 30 seconds and the authenticated event stream pushes changes. No real food is purchased.
+
+## Food preferences in voice transcripts
+
+Try “Kuchh krunchi ho, thoda sa tika aur saste budget mein”. Genie interprets “thoda teekha” as spice level 2–3 out of 5. “Sasta” sorts eligible dishes by price without inventing a budget. The optional MCP search flags are crunchy and cheapest_first. Texture is inferred from typical dish names because the dataset has no texture labels. When only the texture constraint fails, the agent can offer labelled alternatives while keeping diet, allergen, price and ETA filters.

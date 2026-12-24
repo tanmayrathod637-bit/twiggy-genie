@@ -34,6 +34,25 @@ DISH_WORDS = sorted(
 )
 
 
+def normalise_speech(t):
+    for pattern, word in [
+        (r"\b(?:kuchh+|kucch)\b", "kuch"),
+        (
+            r"\b(?:[ck]runch(?:y|i|ee)|[ck]risp(?:y|i|ee)?|kurkur[aei]|karar[aei]|crunch)\b",
+            "crunchy",
+        ),
+        (r"\b(?:teekha|teekhi|tikha|tikhi|tika|teekhaapan|teekhe)\b", "teekha"),
+        (
+            r"\b(?:thod[ai]|thod[ae] sa|halka|halki)\s+(?:sa |si )?(?:teekha|spicy|mirch)\b",
+            "thoda teekha",
+        ),
+        (r"\b(?:slightly|a bit|a little|moderately|mildly) spicy\b", "slightly spicy"),
+        (r"\b(?:moongfali|mungfali|moongphali)\b", "peanut"),
+    ]:
+        t = re.sub(pattern, word, t)
+    return t
+
+
 def parse(t):
     args = {}
     for k, pat in [
@@ -61,8 +80,23 @@ def parse(t):
         args["veg_only"] = True
     if "jain" in t:
         args["jain"] = True
-    if re.search("less spicy|kam (?:spicy|teekha|tikha|mirch)|mild|light", t):
+    if "crunchy" in t and not re.search(
+        r"\b(?:no|not|without) crunchy\b|crunchy (?:nahi|mat)", t
+    ):
+        args["crunchy"] = True
+    if re.search(
+        r"\b(?:sast[aei]|saste mein|kam daam|kam budget|budget[ -]friendly|pocket[ -]friendly|affordable|cheap|cheapest|low cost|low budget|economical|kifayati)\b",
+        t,
+    ):
+        args["cheapest_first"] = True
+    if re.search(r"\b(?:not spicy|no spice|teekha nahi|bina mirch)\b", t):
+        args["max_spice"] = 1
+    elif re.search(
+        r"less spicy|kam (?:spicy|teekha|tikha|mirch)|\b(?:mild|light)\b", t
+    ):
         args["max_spice"] = 2
+    elif re.search("thoda teekha|slightly spicy|chatpata|chatpati", t):
+        args.update(min_spice=2, max_spice=3)
     elif re.search("spicy|teekha|tikha", t):
         args["min_spice"] = 4
     exclude = []
@@ -196,7 +230,8 @@ async def model(t, meta):
 
 
 async def respond(t, call, meta):
-    t = t.strip().lower().strip(" .!?")
+    raw = " ".join(t.lower().split()).strip(" .!?")
+    t = normalise_speech(raw)
     familiar = bool(re.search(r"\b(usual|repeat|wahi purana|roz wala)\b", t))
     counts = {}
     with transaction() as (s, u):
@@ -221,10 +256,14 @@ async def respond(t, call, meta):
             .order_by(Order.created.desc())
         )
 
-    hi = memory.get("hi", False) or bool(
-        re.search(
-            r"\b(mujhe|kuch|chahiye|chahie|kam|kar|teekha|tikha|dikhao|bina|wala|wali|jagah|sasta|bhai|pehli|dusri|haan|nahi)\b",
-            t,
+    hi = (
+        memory.get("hi", False)
+        or bool(re.search(r"\b(kurkur[aei]|karar[aei]|bhee|bhi|chahiye)\b", raw))
+        or bool(
+            re.search(
+                r"\b(mujhe|kuch|thoda|chatpat[ai]|sast[aei]|kurkur[aei]|chahiye|chahie|kam|kar|teekha|tikha|dikhao|bina|wala|wali|jagah|sasta|bhai|pehli|dusri|haan|nahi)\b",
+                t,
+            )
         )
     )
     cap = min(p["budget"], memory.get("cap", p["budget"]))
@@ -367,7 +406,7 @@ async def respond(t, call, meta):
     )
     remove = t.startswith(("remove", "hatao"))
     mild = bool(re.search("less spicy|kam (?:spicy|teekha|tikha|mirch)", t))
-    cheap = bool(re.search(r"\b(cheaper|sasta|sasti)\b", t))
+    cheap = bool(re.search(r"\b(cheaper|aur sast[aei]|isse sast[aei])\b", t))
     swap = bool(re.search(r"\b(swap|replace|ki jagah|badlo)\b", t)) or bool(
         lines and (mild or cheap)
     )
@@ -493,15 +532,15 @@ async def respond(t, call, meta):
         args["exclude"] = sorted(set(args.get("exclude", []) + ["soy"]))
     if (
         not restaurant
+        and not args.get("crunchy")
+        and not args.get("cheapest_first")
         and not familiar
         and not old
         and (
             not args
             or (
                 not args.get("query")
-                and re.search(
-                    r"\b(crispy|crunchy|kurkura|nashta|nashtay|breakfast|comfort)\b", t
-                )
+                and re.search(r"\b(nashta|nashtay|breakfast|comfort)\b", t)
             )
         )
     ):
@@ -554,7 +593,14 @@ async def respond(t, call, meta):
 
     async def options_for(search):
         items = (await call("search_restaurants", **search))["items"]
-        return [i for i in items if not old or i["id"] != old["id"]][:3]
+        items = [i for i in items if not old or i["id"] != old["id"]]
+        if search.get("crunchy") or search.get("cheapest_first"):
+            # Keep the top ranked listing for each dish before showing variants.
+            unique = {}
+            for i in items:
+                unique.setdefault(i["name"].split(" (")[0], i)
+            return list(unique.values())[:3]
+        return items[:3]
 
     if familiar:
         # Check exact historical IDs against current menu, profile and conversational limits.
@@ -592,6 +638,21 @@ async def respond(t, call, meta):
         )
     matches = await options_for(args)
     if not matches:
+        if args.get("crunchy"):
+            other = await options_for({k: v for k, v in args.items() if k != "crunchy"})
+            if other:
+                save(ids=[x["id"] for x in other], qty=n, replace=old and old["id"])
+                return answer(
+                    say(
+                        "No crunchy match. Would one of these alternatives work?",
+                        "Crunchy option nahi mila. Inmein se kuch chalega?",
+                    ),
+                    choices=other,
+                    old=old,
+                    quantity=n,
+                    substitute=True,
+                    alternative=True,
+                )
         # Offer a different dish only with the same strict price, time and dietary filters.
         if not restaurant and any(k in args for k in ("query", "cuisine")):
             other = {k: v for k, v in args.items() if k not in ("query", "cuisine")}
@@ -627,10 +688,42 @@ async def respond(t, call, meta):
                     high=total > 2000,
                 )
         return answer(
-            "No match with these limits. Shall I try another dish while keeping your dietary filters?",
+            say(
+                "No match with these limits. Shall I try another dish while keeping your dietary filters?",
+                f"₹{cap} ke budget aur aapke filters mein match nahi mila. Koi aur dish dekhun?",
+            ),
             refused=True,
         )
     save(ids=[x["id"] for x in matches], qty=n, replace=old and old["id"])
+    if not old and (
+        args.get("crunchy")
+        or args.get("cheapest_first")
+        or "thoda teekha" in t
+        or "slightly spicy" in t
+    ):
+        first = matches[0]
+        taste = []
+        if args.get("crunchy"):
+            taste.append(say("usually crunchy", "kurkura"))
+        if (args.get("min_spice"), args.get("max_spice")) == (2, 3):
+            taste.append(say("lightly spiced", "thoda teekha"))
+        lead = say(" and ", " aur ").join(taste).capitalize()
+        price = first["price"] * n
+        line = f"{first['name']} · ₹{price}"
+        if args.get("cheapest_first"):
+            line = say(
+                f"{first['name']} costs the least at ₹{price}",
+                f"Sabse sasta hai {first['name']}, ₹{price} mein",
+            )
+        return answer(
+            (lead + " — " if lead else "")
+            + line
+            + ". "
+            + say("Which one would you like?", "Kaunsa add karun?"),
+            choices=matches,
+            quantity=n,
+            alternative=bool(p["allergens"]),
+        )
     return answer(
         (
             say(
