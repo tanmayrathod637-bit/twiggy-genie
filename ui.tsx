@@ -76,7 +76,54 @@ const mic = (
   </svg>
 );
 const mascot = <span className="momo" aria-label="Genie"></span>;
+// Artwork follows the row order of the 5 × 6 kitchen sheet.
+const kitchen = [
+  "Dabeli",
+  "Pani Puri",
+  "Vada Pav",
+  "Aloo Paratha",
+  "Chole Bhature",
+  "Medu Vada",
+  "Rava Upma",
+  "Millet Khichdi",
+  "Lemon Rice",
+  "Schezwan Fried Rice",
+  "Veg Manchurian",
+  "Paneer Biryani",
+  "Egg Biryani",
+  "Egg Fried Rice",
+  "Chicken Kathi Roll",
+  "Chettinad Chicken",
+  "Kung Pao Chicken",
+  "Grilled Chicken Bowl",
+  "Mutton Biryani",
+  "Rogan Josh",
+  "Fish Fry",
+  "Prawn Curry",
+  "Crab Masala",
+  "Rasmalai",
+  "Peanut Chikki",
+  "Fruit Custard",
+  "Chilli Paneer",
+  "Paneer Butter Masala",
+  "Bhel Puri",
+  "Quinoa Salad",
+];
 function Plate({ name }: { name: string }) {
+  const tile = kitchen.indexOf(name.split(" (")[0]);
+  if (tile >= 0)
+    return (
+      <span
+        className="plate"
+        aria-hidden="true"
+        style={{
+          backgroundImage: "url(/assets/kitchen.webp)",
+          backgroundSize: "500% 600%",
+          backgroundPosition:
+            (tile % 5) * 25 + "% " + Math.floor(tile / 5) * 20 + "%",
+        }}
+      />
+    );
   const idx = [
     /kadai paneer|paneer butter|chilli paneer/i,
     /dal makhani/i,
@@ -86,7 +133,7 @@ function Plate({ name }: { name: string }) {
     /dosa/i,
     /chicken biryani/i,
     /veg dum biryani/i,
-    /sprouts|salad/i,
+    /sprouts/i,
     /paneer tikka/i,
     /noodles/i,
     /idli/i,
@@ -95,7 +142,22 @@ function Plate({ name }: { name: string }) {
     /chaat|bhel/i,
     /thali/i,
   ].findIndex((r) => r.test(name));
-  if (idx < 0) return null;
+  if (idx < 0)
+    return (
+      <span className="cloche" aria-hidden="true">
+        <svg viewBox="0 0 100 80" fill="currentColor">
+          <circle cx="50" cy="15" r="6" />
+          <path d="M10 63a40 40 0 0 1 80 0zM2 67h96l-9 8H11z" />
+          <path
+            d="M23 53Q26 38 42 34"
+            fill="none"
+            stroke="white"
+            strokeLinecap="round"
+            strokeWidth="5"
+          />
+        </svg>
+      </span>
+    );
   return (
     <span
       className="plate"
@@ -162,6 +224,11 @@ function Tracker({ order, open }: { order: any; open?: () => void }) {
   );
 }
 function App() {
+  const [venue, selectVenue] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [sort, setSort] = useState("Recommended");
+  const [special, setSpecial] = useState<any>();
+
   const [p, P] = useState<any>(),
     [h, H] = useState<any>(),
     [page, go] = useState(location.hash ? "Group" : "Discover"),
@@ -195,6 +262,26 @@ function App() {
     [],
   );
   const bottom = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page, venue]);
+  useEffect(() => {
+    if (page !== "Discover" || !p) return;
+    let active = true;
+    setSpecial(null);
+    tool("search_restaurants", {
+      query: "Pani Puri",
+      max_price: p.budget,
+      limit: 1,
+    })
+      .then((r) => {
+        if (active) setSpecial(r.items[0]);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [page, p]);
   async function refresh() {
     B(await tool("view_cart"));
   }
@@ -236,7 +323,7 @@ function App() {
     if (
       chat.length <= 1 &&
       window.innerWidth >= 1024 &&
-      document.documentElement.scrollHeight <= window.innerHeight + 80
+      document.documentElement.scrollHeight <= window.innerHeight
     ) {
       window.scrollTo(0, 0);
       return;
@@ -248,7 +335,7 @@ function App() {
       return;
     }
     bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [chat, page]);
+  }, [chat, page, busy]);
   useEffect(() => {
     if (error) {
       let timer = setTimeout(() => E(""), 4700);
@@ -258,16 +345,30 @@ function App() {
   useEffect(() => {
     if (page === "Explore" && p) {
       let active = true;
+      setLoading(true);
       const timer = setTimeout(
         () =>
-          tool("search_restaurants", {
-            query: search,
-            max_eta: timeLimit || null,
-            min_rating: rating,
-            limit: 60,
-          }).then((x) => {
-            if (active) L(x);
-          }),
+          (venue
+            ? tool("get_menu", { restaurant_id: venue.id })
+            : tool("search_restaurants", {
+                query: search,
+                max_eta: timeLimit || null,
+                min_rating: rating,
+                limit: 100,
+              })
+          )
+            .then((x) => {
+              if (active) L(x);
+            })
+            .catch((err) => {
+              if (active) {
+                L({ items: [] });
+                E(err.message);
+              }
+            })
+            .finally(() => {
+              if (active) setLoading(false);
+            }),
         240,
       );
       return () => {
@@ -275,7 +376,7 @@ function App() {
         clearTimeout(timer);
       };
     }
-  }, [search, page, p, timeLimit, rating]);
+  }, [search, page, p, timeLimit, rating, venue]);
   async function share(a = {}) {
     const seq = ++requestId.current;
     const response = await api("room/" + room, a);
@@ -405,6 +506,10 @@ function App() {
     window.scrollTo(0, 0);
   }
   function explore(q) {
+    selectVenue(null);
+    Time(0);
+    Rating(0);
+    setSort("Recommended");
     Q(q);
     go("Explore");
   }
@@ -466,6 +571,7 @@ function App() {
       )}
     </form>
   );
+  const awaiting = !!chat.at(-1)?.preview && !busy;
   const cart = (
     <aside>
       <div className="ticket">
@@ -506,16 +612,22 @@ function App() {
           </h3>
         </div>
         <div className="meter">
-          ₹{p.budget - bag.total} left of ₹{p.budget}
+          {bag.eta > 0 && <strong>{bag.eta} min · </strong>}₹
+          {Math.abs(p.budget - bag.total)}{" "}
+          {bag.total > p.budget ? "over" : "left of"} ₹{p.budget}
           <progress value={bag.total} max={p.budget} />
         </div>
-        <button
-          className="wide"
-          disabled={busy || !bag.total}
-          onClick={() => send("Review")}
-        >
-          Review order
-        </button>
+        {awaiting && page === "Ask Genie" ? (
+          <p className="waiting">Awaiting confirmation</p>
+        ) : (
+          <button
+            className="wide"
+            disabled={busy || !bag.total}
+            onClick={() => send("Review")}
+          >
+            Review order
+          </button>
+        )}
         <button className="plain" onClick={() => go("Group")}>
           Share a meal
         </button>
@@ -566,7 +678,10 @@ function App() {
             <button
               key={x}
               className={page === x ? "active" : ""}
-              onClick={() => go(x)}
+              onClick={() => {
+                selectVenue(null);
+                go(x);
+              }}
             >
               {x}
             </button>
@@ -616,21 +731,82 @@ function App() {
             </div>
             <div className="art">
               <img
-                src="/assets/hero.webp"
+                src="/assets/thali.webp"
                 fetchPriority="high"
                 alt="Momo Genie with a mango-painted brass thali"
               />
               <SpiceOrbit />
-              {["Paneer", "Dal", "Rice"].map((v, i) => (
+              {["Kadai Paneer", "Dal", "Jeera Rice"].map((v, i) => (
                 <button
                   key={v}
                   className={"spot s" + i}
                   onClick={() => explore(v)}
                   aria-label={"Explore " + v}
                 >
-                  ＋ <span>{v}</span>
+                  + <span>{v}</span>
                 </button>
               ))}
+            </div>
+          </div>
+          <div className="journey">
+            <button
+              onClick={() =>
+                document
+                  .getElementById("lanes")
+                  ?.scrollIntoView({
+                    behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                      .matches
+                      ? "instant"
+                      : "smooth",
+                  })
+              }
+            >
+              Scroll into the thali ↓
+            </button>
+          </div>
+          <div id="lanes" className="lanes">
+            <img
+              loading="lazy"
+              src="/assets/chowk.webp"
+              alt="Genie’s auto at the market gates"
+            />
+            {["Chaat Chowk", "Dosa Lane", "Mithai Gali"].map((label, j) => (
+              <button
+                key={label}
+                onClick={() =>
+                  j === 0
+                    ? document.getElementById("stall")?.scrollIntoView()
+                    : explore(j === 1 ? "Dosa" : "Gulab Jamun")
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div id="stall" className="stall">
+            <img
+              loading="lazy"
+              src="/assets/bazaar.webp"
+              alt="A street food stall at Chaat Chowk"
+            />
+            <div>
+              <small>CHAAT CHOWK</small>
+              {special ? (
+                <>
+                  <h3>{special.name}</h3>
+                  <p>
+                    {special.restaurant} · ₹{special.price} · {special.eta} min
+                  </p>
+                  <button disabled={busy} onClick={() => add(special.id)}>
+                    + Add to bag
+                  </button>
+                </>
+              ) : (
+                <h3>Find your street food fix</h3>
+              )}
+              <button className="plain" onClick={() => explore("Chaat")}>
+                Explore chaat →
+              </button>
             </div>
           </div>
           <main>
@@ -685,57 +861,178 @@ function App() {
         </>
       ) : null}
       {page === "Explore" && (
-        <main>
-          <h2>Explore {p.city}</h2>
-          <div className="controls">
-            <input
-              placeholder="Dish, restaurant or cuisine"
-              value={search}
-              onChange={(e) => Q(e.target.value)}
-            />
-            <select onChange={(e) => Time(+e.target.value)} value={timeLimit}>
-              <option value="0">Any ETA</option>
-              <option value="30">30 min</option>
-              <option value="45">45 min</option>
-            </select>
-            <button onClick={() => Rating(rating ? 0 : 4)}>
-              {rating ? "✓ " : ""}4★ & above
-            </button>
-            <button onClick={() => go("Profile")}>
-              {p.diet} · ₹{p.budget}
-            </button>
+        <main className="explorer">
+          <div className="awning">
+            <div>
+              {venue ? (
+                <button className="light" onClick={() => selectVenue(null)}>
+                  ← Food Explorer
+                </button>
+              ) : (
+                <strong>
+                  ⌖ {p.city}　/　{meal}
+                </strong>
+              )}
+              <h2>
+                {venue ? (
+                  venue.name
+                ) : (
+                  <>
+                    Food <i>Explorer</i>
+                  </>
+                )}
+              </h2>
+              {venue && (
+                <strong>
+                  {venue.cuisine} · ★ {venue.rating} · {venue.open_hours}
+                </strong>
+              )}
+            </div>
           </div>
-          <p>
-            {list.count ?? list.items.length} matches ·{" "}
-            {list.restaurants?.length || 0} restaurants
-          </p>
-          <div className="scroll">
-            {list.restaurants?.map((r) => (
-              <button
-                key={r.id}
-                onClick={async () =>
-                  L(await tool("get_menu", { restaurant_id: r.id }))
-                }
-              >
-                {r.name} · {r.rating}★
-              </button>
-            ))}
-          </div>
-          <div className="grid">
-            {list.items.map((i) => dish(i, () => add(i.id), "+ Add to bag"))}
-          </div>
-          {!list.items.length && (
-            <button onClick={() => explore("")}>Try all dishes</button>
+          {!venue && (
+            <>
+              <div className="chips">
+                {["All", ...moods, "Paneer", "Thali"].map((q) => (
+                  <button
+                    key={q}
+                    aria-pressed={search === (q === "All" ? "" : q)}
+                    onClick={() => explore(q === "All" ? "" : q)}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <div className="controls">
+                <input
+                  placeholder="Dish, restaurant or cuisine"
+                  value={search}
+                  onChange={(e) => Q(e.target.value)}
+                />
+                <select
+                  onChange={(e) => Time(+e.target.value)}
+                  value={timeLimit}
+                >
+                  <option value="0">Any ETA</option>
+                  <option value="30">30 min</option>
+                  <option value="45">45 min</option>
+                </select>
+                <button onClick={() => Rating(rating ? 0 : 4)}>
+                  {rating ? "✓ " : ""}4★ & above
+                </button>
+                <button onClick={() => go("Profile")}>
+                  {p.diet} · ₹{p.budget}
+                </button>
+              </div>
+            </>
+          )}
+          {loading ? (
+            <p role="status">Finding dishes…</p>
+          ) : (
+            <>
+              {!venue && !!list.restaurants?.length && (
+                <>
+                  <h3>{list.restaurants.length} restaurants</h3>
+                  <div className="scroll">
+                    {list.restaurants.map((r) => (
+                      <button key={r.id} onClick={() => selectVenue(r)}>
+                        <strong>{r.name} ↗</strong>
+                        <small>
+                          {r.cuisine} · ★ {r.rating} · from {r.eta} min
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="row">
+                <h3>
+                  {venue ? "Menu" : "Dishes"} · {list.items.length}
+                  {list.count > list.items.length ? " of " + list.count : ""}
+                </h3>
+                <select
+                  aria-label="Sort dishes shown"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                >
+                  <option>Recommended</option>
+                  <option>Fastest</option>
+                  <option>Lowest price</option>
+                  <option>Mildest</option>
+                </select>
+              </div>
+              <div className="grid">
+                {[...list.items]
+                  .sort((a, b) =>
+                    sort === "Fastest"
+                      ? a.eta - b.eta
+                      : sort === "Lowest price"
+                        ? a.price - b.price
+                        : sort === "Mildest"
+                          ? a.spice_level - b.spice_level
+                          : 0,
+                  )
+                  .map((i) => dish(i, () => add(i.id), "+ Add to bag"))}
+              </div>
+              {!list.items.length && (
+                <>
+                  <p>No matching dishes here with your current filters.</p>
+                  <button onClick={() => explore("")}>Try all dishes</button>
+                </>
+              )}
+            </>
           )}
         </main>
       )}
       {["Ask Genie", "Bag"].includes(page) && (
-        <div className={"split " + (page === "Bag" ? "bag" : "")}>
+        <div
+          className={
+            "split " +
+            (page === "Bag" ? "bag " : "") +
+            (count || page === "Bag" ? "filled" : "empty")
+          }
+        >
+          <div className="story">
+            <div>
+              <strong>⌖ {p.city}</strong>
+              <h2>
+                Ask <i>Genie</i>
+              </h2>
+            </div>
+            <img
+              src={count ? "/assets/packed.webp" : "/assets/wish.webp"}
+              alt={
+                count
+                  ? "Genie holding your bag"
+                  : "Genie flying above Chaat Chowk"
+              }
+            />
+            <button
+              disabled={busy}
+              onClick={() =>
+                send(
+                  weather?.pick ||
+                    ["dosa", "thali", "biryani", "chaat"][
+                      Math.floor(Math.random() * 4)
+                    ],
+                )
+              }
+            >
+              ✦ Surprise me
+            </button>
+          </div>
           <main className="thread">
             <div className="row">
-              <h2>
-                {mascot} Ask <i>Genie</i>
-              </h2>
+              <div className="chips">
+                <button onClick={() => go("Profile")}>
+                  ₹{p.budget} budget ⌄
+                </button>
+                <button onClick={() => go("Profile")}>{p.diet} ⌄</button>
+                {p.allergens.length > 0 && (
+                  <button onClick={() => go("Profile")}>
+                    No {p.allergens.join(", ")} ⌄
+                  </button>
+                )}
+              </div>
               <button
                 className="light"
                 aria-pressed={voice}
@@ -754,7 +1051,12 @@ function App() {
             {status && <Tracker order={status} open={() => go("Orders")} />}
             {!chat.length && (
               <>
-                <p>Tell me your taste, budget or deadline.</p>
+                <div className="hello">
+                  <h2>
+                    Kya mood <i>hai?</i>
+                  </h2>
+                  <p>Tell me your taste, budget or deadline.</p>
+                </div>
                 <div className="chips">
                   {["Spicy veg under ₹300", "Jain lunch", "My usual"].map(
                     (t) => (
@@ -766,90 +1068,130 @@ function App() {
                 </div>
               </>
             )}
-            {chat.map((x, i) => (
-              <article key={i} className="turn">
-                <div className="ask">{x.user}</div>
-                {x.tools.length > 0 && (
-                  <details>
-                    <summary>
-                      {x.tools.length} tool{" "}
-                      {x.tools.length === 1 ? "call" : "calls"} ·{" "}
-                      {x.model === "local" ? "Genie" : x.model || "Working…"}
-                    </summary>
-                    <ol className="trace">
-                      {x.tools.map((tool, j) => (
-                        <li key={j}>{tool.replaceAll("_", " ")}</li>
-                      ))}
-                    </ol>
-                  </details>
-                )}
-                <div className="reply">
-                  {mascot}
-                  <h3>
-                    {x.text ||
-                      (busy && i === chat.length - 1 ? (
-                        <span className="typing" role="status">
-                          Checking
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                      ) : (
-                        "Please try again."
-                      ))}
-                  </h3>
-                </div>
-                {x.old && (
-                  <p>
-                    Current · {x.old.name} · ₹{x.old.price * x.quantity} ·{" "}
-                    {x.old.eta} min
-                  </p>
-                )}
-                {x.choices && i === chat.length - 1 && (
-                  <div className="grid">
-                    {x.choices.map((d, j) =>
-                      dish(
-                        d,
-                        () =>
-                          i === chat.length - 1 &&
-                          send(["first", "second", "third"][j]),
-                        i !== chat.length - 1
-                          ? "Previous suggestion"
-                          : x.old
-                            ? "Swap · ₹" +
-                              (d.price - x.old.price) * x.quantity +
-                              " / " +
-                              (d.eta - x.old.eta) +
-                              " min"
-                            : "+ Add",
-                        x.quantity,
-                      ),
-                    )}
+            {chat.map((x, i) => {
+              const old = chat[i - 1]?.old;
+              const replacement =
+                old &&
+                x.preview?.items.find(
+                  (d) =>
+                    chat[i - 1].choices?.some((o) => o.id === d.id) &&
+                    d.id !== old.id,
+                );
+              const savings = replacement
+                ? (old.price - replacement.price) * chat[i - 1].quantity
+                : 0;
+              return (
+                <article key={i} className="turn">
+                  <div className="ask">{x.user}</div>
+                  {x.tools.length > 0 && (
+                    <details>
+                      <summary>
+                        {x.tools.length} tool{" "}
+                        {x.tools.length === 1 ? "call" : "calls"} ·{" "}
+                        {x.model === "local" ? "Genie" : x.model || "Working…"}
+                      </summary>
+                      <ol className="trace">
+                        {x.tools.map((tool, j) => (
+                          <li key={j}>{tool.replaceAll("_", " ")}</li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
+                  <div className="reply">
+                    {mascot}
+                    <h3>
+                      {x.text ||
+                        (busy && i === chat.length - 1 ? (
+                          <span className="typing" role="status">
+                            Checking
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        ) : (
+                          "Please try again."
+                        ))}
+                    </h3>
                   </div>
-                )}
-                {x.preview && (
-                  <div>
+                  {x.old && (
                     <p>
-                      {x.preview.items
-                        .map((d) => d.name + " × " + d.quantity)
-                        .join(", ")}
+                      Current · {x.old.name} · ₹{x.old.price * x.quantity} ·{" "}
+                      {x.old.eta} min
                     </p>
-                    {i === chat.length - 1 && (
+                  )}
+                  {x.choices && i === chat.length - 1 && (
+                    <div className="grid">
+                      {x.choices.map((d, j) =>
+                        dish(
+                          d,
+                          () =>
+                            i === chat.length - 1 &&
+                            send(["first", "second", "third"][j]),
+                          i !== chat.length - 1
+                            ? "Previous suggestion"
+                            : x.old
+                              ? "Swap · ₹" +
+                                (d.price - x.old.price) * x.quantity +
+                                " / " +
+                                (d.eta - x.old.eta) +
+                                " min"
+                              : "+ Add",
+                          x.quantity,
+                        ),
+                      )}
+                    </div>
+                  )}
+                  {replacement &&
+                    !x.preview.items.some((d) => d.id === old.id) && (
                       <>
-                        <button disabled={busy} onClick={() => send("yes")}>
-                          Yes, confirm ₹{x.preview.total}
-                        </button>{" "}
-                        <button className="light" onClick={() => send("no")}>
-                          No
-                        </button>
+                        <div className="compare">
+                          {[old, replacement].map((d, k) => (
+                            <div key={d.id}>
+                              <Plate name={d.name} />
+                              <small>{k ? "Now" : "Before"}</small>
+                              <h3>{d.name}</h3>₹{d.price} each · Spice{" "}
+                              {d.spice_level}/5
+                            </div>
+                          ))}
+                        </div>
+                        {savings > 0 && (
+                          <strong>₹{savings} saved on this swap</strong>
+                        )}
                       </>
                     )}
-                  </div>
-                )}
-              </article>
-            ))}
+                  {x.preview && (
+                    <div>
+                      <p>
+                        {x.preview.items
+                          .map((d) => d.name + " × " + d.quantity)
+                          .join(", ")}
+                      </p>
+                      {i === chat.length - 1 && (
+                        <>
+                          <button disabled={busy} onClick={() => send("yes")}>
+                            Yes, confirm ₹{x.preview.total}
+                          </button>{" "}
+                          <button className="light" onClick={() => send("no")}>
+                            No
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
             <div style={{ scrollMarginBottom: 190 }} ref={bottom}></div>
             <footer>
+              {chat.at(-1)?.choices?.length > 0 && !busy && (
+                <div className="chips refinements">
+                  {["Less spicy", "Fastest one", "More options"].map((t) => (
+                    <button key={t} onClick={() => send(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
               {count > 0 && page === "Ask Genie" && (
                 <button
                   className="miniBag"
@@ -865,7 +1207,7 @@ function App() {
               {prompt}
             </footer>
           </main>
-          {cart}
+          {(count > 0 || page === "Bag") && cart}
         </div>
       )}
       {page === "Orders" && (
