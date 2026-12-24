@@ -1,3 +1,4 @@
+import { Ride } from "./ride";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { SpiceOrbit, Tadka } from "./brass";
@@ -711,104 +712,108 @@ function App() {
       )}
       {page === "Discover" ? (
         <>
-          <div className="hero">
-            <div className="intro">
-              <label>
-                ☀　 {p.city}　 /　 {meal}
-              </label>
-              <h1>
-                Aaj kya
-                <br />
-                <i>khaoge?</i>
-              </h1>
-              {prompt}
-              <div className="chips">
-                <button onClick={() => go("Profile")}>
-                  ₹{p.budget} budget　⌄
-                </button>
-                <button onClick={() => go("Profile")}>◉ {p.diet}　⌄</button>
+          <Ride>
+            <div className="scene start">
+              <div className="hero">
+                <div className="intro">
+                  <label>
+                    ☀　 {p.city}　 /　 {meal}
+                  </label>
+                  <h1>
+                    Aaj kya
+                    <br />
+                    <i>khaoge?</i>
+                  </h1>
+                  {prompt}
+                  <div className="chips">
+                    <button onClick={() => go("Profile")}>
+                      ₹{p.budget} budget　⌄
+                    </button>
+                    <button onClick={() => go("Profile")}>◉ {p.diet}　⌄</button>
+                  </div>
+                </div>
+                <div className="art">
+                  <img
+                    src="/assets/thali.webp"
+                    fetchPriority="high"
+                    alt="Momo Genie with a mango-painted brass thali"
+                  />
+                  <SpiceOrbit />
+                  {["Kadai Paneer", "Dal", "Jeera Rice"].map((v, i) => (
+                    <button
+                      key={v}
+                      className={"spot s" + i}
+                      onClick={() => explore(v)}
+                      aria-label={"Explore " + v}
+                    >
+                      + <span>{v}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="journey">
+                <button data-stop="1">Scroll into the thali ↓</button>
               </div>
             </div>
-            <div className="art">
-              <img
-                src="/assets/thali.webp"
-                fetchPriority="high"
-                alt="Momo Genie with a mango-painted brass thali"
-              />
-              <SpiceOrbit />
-              {["Kadai Paneer", "Dal", "Jeera Rice"].map((v, i) => (
-                <button
-                  key={v}
-                  className={"spot s" + i}
-                  onClick={() => explore(v)}
-                  aria-label={"Explore " + v}
-                >
-                  + <span>{v}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="journey">
-            <button
-              onClick={() =>
-                document
-                  .getElementById("lanes")
-                  ?.scrollIntoView({
-                    behavior: matchMedia("(prefers-reduced-motion: reduce)")
-                      .matches
-                      ? "instant"
-                      : "smooth",
-                  })
-              }
-            >
-              Scroll into the thali ↓
-            </button>
-          </div>
-          <div id="lanes" className="lanes">
-            <img
-              loading="lazy"
-              src="/assets/chowk.webp"
-              alt="Genie’s auto at the market gates"
-            />
-            {["Chaat Chowk", "Dosa Lane", "Mithai Gali"].map((label, j) => (
-              <button
-                key={label}
-                onClick={() =>
-                  j === 0
-                    ? document.getElementById("stall")?.scrollIntoView()
-                    : explore(j === 1 ? "Dosa" : "Gulab Jamun")
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div id="stall" className="stall">
-            <img
-              loading="lazy"
-              src="/assets/bazaar.webp"
-              alt="A street food stall at Chaat Chowk"
-            />
-            <div>
-              <small>CHAAT CHOWK</small>
-              {special ? (
-                <>
-                  <h3>{special.name}</h3>
-                  <p>
-                    {special.restaurant} · ₹{special.price} · {special.eta} min
-                  </p>
-                  <button disabled={busy} onClick={() => add(special.id)}>
-                    + Add to bag
+            <div className="scene market">
+              <h2>
+                Pick a <i>gali.</i>
+              </h2>
+              <div id="lanes" className="lanes">
+                <img
+                  src="/assets/chowk.webp"
+                  alt="Genie’s auto at the market gates"
+                />
+                {["Chaat Chowk", "Dosa Lane", "Mithai Gali"].map((label, j) => (
+                  <button
+                    key={label}
+                    data-stop={j === 0 ? 2 : undefined}
+                    onClick={
+                      j === 0
+                        ? undefined
+                        : () => explore(j === 1 ? "Dosa" : "Gulab Jamun")
+                    }
+                  >
+                    {label}
                   </button>
-                </>
-              ) : (
-                <h3>Find your street food fix</h3>
-              )}
-              <button className="plain" onClick={() => explore("Chaat")}>
-                Explore chaat →
+                ))}
+              </div>
+              <button className="continue" data-stop="2">
+                Ride to Chaat Chowk ↓
               </button>
             </div>
-          </div>
+            <div className="scene bazaar">
+              <h2>
+                Chaat <i>Chowk.</i>
+              </h2>
+              <div id="stall" className="stall">
+                <img
+                  src="/assets/bazaar.webp"
+                  alt="A street food stall at Chaat Chowk"
+                />
+                <div>
+                  <small>CHAAT CHOWK</small>
+                  {special ? (
+                    <>
+                      <h3>{special.name}</h3>
+                      <p>
+                        {special.restaurant} · ₹{special.price} · {special.eta}{" "}
+                        min
+                      </p>
+                      <button disabled={busy} onClick={() => add(special.id)}>
+                        + Add to bag
+                      </button>
+                    </>
+                  ) : (
+                    <h3>Find your street food fix</h3>
+                  )}
+                  <button className="plain" onClick={() => explore("Chaat")}>
+                    Explore chaat →
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Ride>
           <main>
             <h2>Pick your mood</h2>
             <div className="tiles">

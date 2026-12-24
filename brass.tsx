@@ -62,7 +62,11 @@ export function SpiceOrbit() {
     const obs = new ResizeObserver(resize);
     obs.observe(c);
     renderer.setAnimationLoop((t) => {
-      if (c.getBoundingClientRect().bottom < 0) return;
+      if (
+        parent.closest(".scene[inert]") ||
+        c.getBoundingClientRect().bottom < 0
+      )
+        return;
       planet.rotation.set(my * 0.55, mx * 0.48, 0.09 * Math.cos(t * 0.001));
       planet.children.forEach((m) => (m.rotation.x = t * 0.002 + m.id));
       renderer.render(scene, cam);
