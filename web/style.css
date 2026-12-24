@@ -1768,3 +1768,260 @@ aside {
     }
   }
 }
+.world {
+  display: none;
+}
+.rendered .world {
+  display: block;
+}
+.stage.rendered .world {
+  position: absolute;
+  inset: 0;
+  grid-area: 1/1;
+  width: 100%;
+  height: 100%;
+}
+.rendered .start,
+.rendered .hero,
+.rendered .art {
+  position: static;
+  transform: none !important;
+  overflow: visible;
+}
+.rendered .art img,
+.rendered .lanes img,
+.rendered .stall img {
+  visibility: hidden;
+}
+.rendered .art img {
+  aspect-ratio: 1672/941;
+}
+.rendered .art .spot {
+  position: absolute;
+  translate: -50% -50%;
+  width: clamp(42px, 8vw, 145px);
+  height: clamp(42px, 6.5vw, 125px);
+  border: none;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: transparent;
+  animation: none;
+  transform: none;
+}
+.rendered .spot span {
+  position: absolute;
+  top: 98%;
+  left: 50%;
+  translate: -50%;
+  border-radius: 50px;
+  background: var(--ink);
+  color: var(--milk);
+  padding: 7px 12px;
+  white-space: nowrap;
+}
+.rendered .spot:is(:hover, :focus-visible)::after {
+  position: absolute;
+  content: "";
+  inset: -60% 5% 50%;
+  background: repeating-radial-gradient(
+    ellipse at bottom,
+    transparent 0 12%,
+    #fff9 15%,
+    transparent 22%
+  );
+  mask-image: linear-gradient(transparent, black, transparent);
+  animation: vapour 1.3s ease-out infinite;
+}
+@keyframes vapour {
+  from {
+    transform: translateY(26%) scale(0.72);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.95;
+  }
+  to {
+    transform: translateY(-44%) scale(1.18);
+    opacity: 0;
+  }
+}
+.rendered .scene.market,
+.rendered .scene.bazaar {
+  background: none;
+  clip-path: none;
+  pointer-events: none;
+}
+.rendered .market::before,
+.rendered .bazaar::before {
+  display: none;
+}
+.rendered .market {
+  opacity: calc(var(--arrive) - var(--turn) * 2);
+}
+.rendered .bazaar {
+  opacity: var(--pop);
+}
+.rendered .market:not([inert]) button,
+.rendered .bazaar:not([inert]) .stall > div {
+  pointer-events: auto;
+}
+.rendered .scene .lanes,
+.rendered .scene .stall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  background: none;
+  box-shadow: none;
+}
+.rendered .scene .lanes button {
+  font-size: clamp(15px, 1.55vw, 28px);
+  top: 42%;
+  left: 19%;
+}
+.rendered .scene .lanes button:nth-of-type(2) {
+  top: 26%;
+  left: 50%;
+}
+.rendered .scene .lanes button:nth-of-type(3) {
+  top: 42%;
+  left: 81%;
+}
+.rendered .scene > h2 {
+  position: absolute;
+  top: 2%;
+  color: var(--ink);
+  background: var(--milk);
+  padding: 8px 24px;
+  font-size: clamp(24px, 3vw, 44px);
+  border-radius: 70px;
+  text-shadow: none;
+}
+.rendered .scene > h2 i {
+  color: #b01a4f;
+}
+.rendered .continue {
+  position: absolute;
+  bottom: 2%;
+}
+.rendered .scene .stall > div {
+  position: absolute;
+  right: 6%;
+  top: 28%;
+  width: clamp(265px, 26%, 430px);
+}
+.rendered .scene .stall img {
+  display: none;
+}
+.rendered .sparks {
+  display: none;
+}
+.story.rendered .world {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: auto;
+  background:
+    linear-gradient(#ffcfda 1%, #ffb5ca55 45%, transparent),
+    center bottom/100% auto no-repeat url(bazaar.webp);
+}
+.story.rendered img {
+  display: none;
+}
+.story.rendered {
+  background: #ffcfda;
+}
+.story.rendered .world[data-mood="thinking"] {
+  filter: saturate(1.18);
+}
+@media (max-width: 850px) {
+  .story.rendered .world {
+    width: 30%;
+    height: 100%;
+    flex: none;
+    background: none;
+  }
+}
+@media (max-width: 720px) {
+  .rendered .scene .lanes button:nth-of-type(1) {
+    left: 22%;
+  }
+  .rendered .scene .lanes button:nth-of-type(3) {
+    left: 78%;
+  }
+  .rendered .scene .stall > div {
+    top: auto;
+    bottom: 3%;
+    width: 92%;
+    right: 4%;
+    margin: 0;
+  }
+  .rendered .scene .stall p {
+    font-size: 14px;
+  }
+  .rendered .scene > h2 {
+    top: 4%;
+  }
+  .rendered .art .spot {
+    height: 58px;
+    width: 60px;
+  }
+}
+.stage:not(.rendered) .start .art {
+  transform: translateY(calc(-6vh * var(--dive)))
+    scale(calc(1 + 0.24 * var(--dive)));
+}
+.stage:not(.rendered) .scene .lanes {
+  transform: scale(calc(1.08 - 0.08 * var(--arrive) + 0.14 * var(--turn)));
+}
+.stage:not(.rendered) .scene .stall img {
+  transform: none;
+}
+.market::before,
+.bazaar::before {
+  background-image: none;
+  filter: none;
+}
+.lanes img {
+  object-fit: cover;
+}
+.stage.rendered .world {
+  grid-area: auto;
+  inset: 0 0 auto;
+  height: calc(100% - 82px);
+}
+.stage.rendered .start .art .spot {
+  right: auto;
+  pointer-events: auto;
+}
+.stage.rendered .start[inert] .art .spot {
+  pointer-events: none;
+}
+.rendered .art .spot:is(:hover, :focus-visible)::after {
+  background: radial-gradient(ellipse at 52% 62%, #fff 0, transparent 39%) 0
+    0/33% 98%;
+  filter: none;
+}
+.rendered .scene.market .continue {
+  bottom: 0;
+  margin-bottom: 6px;
+}
+@media (min-width: 721px) {
+  .rendered .journey {
+    width: 42%;
+  }
+}
+@media (max-width: 720px) {
+  .rendered .start .hero {
+    padding-top: 0;
+  }
+  .rendered .start .journey {
+    translate: 0 12px;
+  }
+  .rendered .scene .lanes button:nth-of-type(2) {
+    top: 23%;
+  }
+}

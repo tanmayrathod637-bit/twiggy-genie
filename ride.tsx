@@ -1,3 +1,4 @@
+import { World } from "./world";
 import React, { useEffect, useRef } from "react";
 
 const stops = ["Thali", "Market", "Chaat Chowk"];
@@ -28,6 +29,7 @@ export function Ride({ children }: { children: React.ReactNode }) {
       );
       if (progress === previous) return;
       previous = progress;
+      stage.dataset.progress = String(progress);
       const first = ease(progress / 0.42),
         second = ease((progress - 0.56) / 0.39);
       const iris = ease((progress - 0.19) / 0.21),
@@ -122,6 +124,7 @@ export function Ride({ children }: { children: React.ReactNode }) {
   return (
     <div ref={root} className="ride">
       <div className="stage">
+        <World />
         {children}
         <div className="sparks" aria-hidden="true">
           {Array.from({ length: 18 }, (_, i) => (
