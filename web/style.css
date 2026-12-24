@@ -248,7 +248,7 @@ main {
   gap: 20px;
 }
 .tiles button {
-  background-image: url(menu.png);
+  background-image: url(menu.webp);
   background-size: 200%;
   aspect-ratio: 1.55;
   display: flex;
@@ -322,7 +322,7 @@ progress {
 }
 .momo {
   display: inline-block;
-  background: url(hero.png) 8% 2%/350%;
+  background: url(hero.webp) 8% 2%/350%;
   width: 1.4em;
   height: 1.4em;
   border-radius: 50%;
@@ -542,7 +542,7 @@ select {
   aspect-ratio: 1;
   float: right;
   margin: -12px -10px 5px 4px;
-  background-image: url(plates.png);
+  background-image: url(plates.webp);
   background-size: 400% 400%;
   clip-path: circle(46%);
   transition: transform 0.35s;

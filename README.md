@@ -17,7 +17,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app --port 8000
 ~~~
 
-SQLite runs locally. No keys needed. Set environment variables in the server environment, or pass --env-file .env to uvicorn with python-dotenv installed. Never commit secrets. The guest account uses the eval token endpoint. Open the top-right initial for profile, city, optional coordinates, signup and MCP token. Try “Spicy veg under ₹300 in 30 minutes”, “first”, “make it two”, “less spicy”, “review”, then “yes” or “no”. Try the Group link in a separate browser profile. Members share snapshots of their bags.
+SQLite runs locally. No keys needed. Set environment variables in the server environment, or pass --env-file .env to uvicorn with python-dotenv installed. Never commit secrets. The web app opens a guest session with an HttpOnly cookie. The eval endpoint still returns a standalone bearer token. Open the top-right initial for profile, city, optional coordinates, signup and MCP token. Try “Spicy veg under ₹300 in 30 minutes”, “first”, “make it two”, “less spicy”, “review”, then “yes” or “no”. Try the Group link in a separate browser profile. Members share snapshots of their bags.
 
 ## Integration
 
@@ -48,7 +48,7 @@ The first runs independently against a temporary SQLite database. The other two 
 | Mean tool calls per task | 4.15 |
 | Mean task time | 436.4 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 29 / 29 |
+| Backend regression tests | 34 / 34 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -87,3 +87,12 @@ Try “Kuchh krunchi ho, thoda sa tika aur saste budget mein”. Genie interpret
 ## Correcting a search
 
 “Under ₹2” imposes a hard limit. “Do rupees ka nahi, kuch sasta” clears that chat limit and sorts affordable options within the profile budget. “₹2 nahi 200” sets a new cap of ₹200 or the profile budget, whichever is lower. If Genie asks for a new limit, you can reply with just the amount. “Reset budget” clears the chat cap without changing the cart or dietary filters. Follow up with “which one is fastest” to compare visible dishes or “aur dikhao” for other matches.
+
+
+## Budget, food exclusions and sessions
+
+“Without peanuts or dairy” excludes both. For whole-rupee prices, “below ₹114” excludes ₹114, while “up to ₹114” allows it. Updating the profile removes incompatible items, keeps affordable quantities in ascending dish ID order, and clears any approval. Review the bag after profile changes.
+
+Web sessions use a seven-day HttpOnly SameSite Strict cookie, marked Secure on Vercel and HTTPS. Existing browser credentials migrate on first visit. Copy private token creates a separate seven-day MCP token. Logging out of the browser ends the browser session only.
+
+The database enforces fixed one-minute request windows. Per peer, guest creation allows 60 attempts, eval token issuance 120, signup 15 and login 30. Login also allows 10 attempts per normalized email and MCP token export allows 10 per user. A limited request returns HTTP 429 and Retry-After. Peer addresses may be shared behind proxies.

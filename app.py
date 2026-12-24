@@ -22,32 +22,119 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, title="Twiggy Genie")
 
 
+from fastapi import Response
+from sqlalchemy import Integer, func, text as sql
+
+COOKIE = "twiggy_session"
+TTL = 7 * 86400
+
+
+class RequestWindow(Base):
+    __tablename__ = "request_windows"
+    id = Column(String, primary_key=True)
+    period = Column(Integer, nullable=False)
+    hits = Column(Integer, nullable=False)
+
+
+def throttle(req, scope, limit, identity=None):
+    # The deployment peer address is used rather than client-supplied IP headers.
+    peer = identity or (req.client.host if req.client else "unknown")
+    bucket = int(time.time()) // 60
+    with Session(db) as s, s.begin():
+        hits = s.scalar(
+            sql("""
+        INSERT INTO request_windows (id,period,hits) VALUES (:id,:period,1)
+        ON CONFLICT (id) DO UPDATE SET
+          hits=CASE WHEN request_windows.period=excluded.period THEN request_windows.hits+1 ELSE 1 END,
+          period=excluded.period
+        RETURNING hits
+        """),
+            {"id": digest(scope + "|" + peer), "period": bucket},
+        )
+    if hits > limit:
+        raise HTTPException(
+            429,
+            "Please wait before trying again.",
+            headers={"Retry-After": str(60 - int(time.time()) % 60)},
+        )
+
+
+def web(req):
+    return req.headers.get("x-twiggy-web") == "1"
+
+
+def cookie_session(s, user, req, response):
+    raw = key()
+    s.add(Token(id=digest("session:" + raw), owner=user.id, expires=time.time() + TTL))
+    response.set_cookie(
+        COOKIE,
+        raw,
+        max_age=TTL,
+        httponly=True,
+        samesite="strict",
+        secure=bool(os.getenv("VERCEL")) or req.url.scheme == "https",
+        path="/api",
+    )
+    return {"ok": True}
+
+
+def auth_token(req):
+    header = req.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return digest(header[7:])
+    if req.url.path.startswith("/api/") and web(req) and req.cookies.get(COOKIE):
+        return digest("session:" + req.cookies[COOKIE])
+    return None
+
+
+def owner_of(token_id):
+    if not token_id:
+        return None
+    with Session(db) as s:
+        return s.scalar(
+            select(Token.owner).where(Token.id == token_id, Token.expires > time.time())
+        )
+
+
 @app.middleware("http")
 async def auth(req: Request, next_call):
     path = req.url.path.rstrip("/")
+    if web(req):
+        origin = req.headers.get("origin")
+        if req.headers.get("sec-fetch-site", "same-origin") not in (
+            "same-origin",
+            "none",
+        ) or (
+            origin
+            and origin
+            not in ["https://" + req.headers["host"], "http://" + req.headers["host"]]
+        ):
+            return JSONResponse({"detail": "Invalid origin"}, 403)
     if (
         path.startswith("/api/") or path == "/mcp" or path.startswith("/mcp/")
-    ) and path not in (
+    ) and path not in {
         "/api/auth/signup",
         "/api/auth/login",
         "/api/eval/token",
         "/api/health",
-    ):
-        header = req.headers.get("authorization", "")
-        with Session(db) as s:
-            t = (
-                s.get(Token, digest(header[7:]))
-                if header.lower().startswith("bearer ")
-                else None
+        "/api/web/session",
+    }:
+        owner = await asyncio.to_thread(owner_of, auth_token(req))
+        if not owner:
+            return JSONResponse(
+                {"detail": "Sign in again"}, 401, headers={"WWW-Authenticate": "Bearer"}
             )
-            if not t or t.expires <= time.time():
-                return JSONResponse(
-                    {"detail": "Sign in again"},
-                    401,
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-            uid.set(t.owner)
-    return await next_call(req)
+        uid.set(owner)
+    res = await next_call(req)
+    if path.startswith("/api/") or path.startswith("/mcp"):
+        res.headers["Cache-Control"] = "no-store"
+    res.headers["X-Content-Type-Options"] = "nosniff"
+    res.headers["Referrer-Policy"] = "no-referrer"
+    if path == "":
+        res.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
+    return res
 
 
 app.add_middleware(
@@ -87,8 +174,45 @@ def health():
     )
 
 
+@app.post("/api/web/session")
+def start_web(req: Request, response: Response):
+    if not web(req):
+        raise HTTPException(403, "Web header required")
+    token_id = auth_token(req)
+    owner = owner_of(token_id)
+    if not owner:
+        throttle(req, "guest", 60)
+    with Session(db) as s, s.begin():
+        user = s.get(User, owner) if owner else User(profile=Profile().model_dump())
+        if not owner:
+            s.add(user)
+            s.flush()
+        if not owner or req.headers.get("authorization"):
+            cookie_session(s, user, req, response)
+            if owner:
+                # One-time migration of the old web client's stored bearer.
+                previous = s.get(Token, token_id)
+                if previous:
+                    s.delete(previous)
+        return {
+            "profile": {**user.profile, "email": user.email},
+            "bag": receipt(user, user.cart),
+            "health": health(),
+        }
+
+
+@app.post("/api/web/mcp-token")
+def export_token(req: Request):
+    if not web(req) or req.headers.get("authorization"):
+        raise HTTPException(403, "Web session required")
+    throttle(req, "export", 10, uid.get())
+    with transaction() as (s, u):
+        return grant(s, u)
+
+
 @app.post("/api/eval/token")
-def fresh(p: Profile):
+def fresh(p: Profile, req: Request):
+    throttle(req, "eval", 120)
     with Session(db) as s, s.begin():
         u = User(profile=p.model_dump())
         s.add(u)
@@ -97,7 +221,8 @@ def fresh(p: Profile):
 
 
 @app.post("/api/auth/signup")
-def signup(a: Credentials):
+def signup(a: Credentials, req: Request, response: Response):
+    throttle(req, "signup", 15)
     try:
         with Session(db) as s, s.begin():
             u = User(
@@ -107,27 +232,33 @@ def signup(a: Credentials):
             )
             s.add(u)
             s.flush()
-            return grant(s, u)
+            return cookie_session(s, u, req, response) if web(req) else grant(s, u)
     except IntegrityError:
         raise HTTPException(409, "Account unavailable")
 
 
 @app.post("/api/auth/login")
-def login(a: Credentials):
+def login(a: Credentials, req: Request, response: Response):
+    throttle(req, "login", 30)
+    throttle(req, "account", 10, a.email.lower())
     with Session(db) as s, s.begin():
         u = s.scalar(select(User).where(User.email == a.email.lower()))
         try:
             if u and ph.verify(u.password, a.password):
-                return grant(s, u)
+                return cookie_session(s, u, req, response) if web(req) else grant(s, u)
         except VerificationError:
             pass
         raise HTTPException(401, "Invalid credentials")
 
 
 @app.post("/api/auth/logout")
-def logout(req: Request):
+def logout(req: Request, response: Response):
     with transaction() as (s, u):
-        s.delete(s.get(Token, digest(req.headers["authorization"][7:])))
+        token = s.get(Token, auth_token(req))
+        if token:
+            s.delete(token)
+        if web(req):
+            response.delete_cookie(COOKIE, path="/api")
     return {"ok": True}
 
 
@@ -146,33 +277,59 @@ def change(p: dict):
             raise HTTPException(400, str(e))
         u.preview = None
         u.memory = {}
-        try:
-            receipt(u, u.cart)
-        except HTTPException:
-            u.cart = {}
-        return u.profile
+        original = u.cart
+        remaining = u.profile["budget"]
+        kept = {}
+        for dish_id, n in sorted(original.items()):
+            try:
+                bill = receipt(u, {dish_id: 1})
+            except HTTPException:
+                continue
+            price = bill["total"]
+            qty = min(n, remaining // price) if price else n
+            if qty:
+                kept[dish_id] = qty
+                remaining -= qty * price
+        update(u, kept)
+        return {**u.profile, "cart_adjusted": kept != original}
+
+
+def order_snapshot(previous=None):
+    with Session(db) as s:
+        stamp = s.execute(
+            select(func.max(Order.created), func.max(Order.cancelled)).where(
+                Order.owner == uid.get()
+            )
+        ).one()
+        if previous and stamp == previous[0]:
+            return previous
+        orders = list(
+            s.scalars(
+                select(Order)
+                .where(Order.owner == uid.get())
+                .order_by(Order.created.desc())
+            )
+        )
+        return stamp, orders
 
 
 @app.get("/api/orders")
 def history():
-    with transaction() as (s, u):
-        return [
-            status(o)
-            for o in s.scalars(
-                select(Order).where(Order.owner == u.id).order_by(Order.created.desc())
-            )
-        ]
+    return [status(o) for o in order_snapshot()[1]]
 
 
 @app.get("/api/events")
 async def events():
     async def updates():
         prev = None
-        for _ in range(25):
-            orders = await asyncio.to_thread(history)
-            if orders != prev:
-                yield "data: " + json.dumps(orders) + "\n\n"
-            prev = orders
+        snapshot = None
+        for i in range(25):
+            if i % 2 == 0:
+                snapshot = await asyncio.to_thread(order_snapshot, snapshot)
+            current = [status(o) for o in snapshot[1]]
+            if current != prev:
+                yield "data: " + json.dumps(current) + "\n\n"
+                prev = current
             await asyncio.sleep(2)
 
     return StreamingResponse(

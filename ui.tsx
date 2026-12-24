@@ -2,10 +2,9 @@ import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { SpiceOrbit, Tadka } from "./brass";
 const moods = ["Chaat", "Dosa", "Biryani", "Gulab Jamun"];
-let token = localStorage.getItem("twiggy") || "";
 const headers = () => ({
   "Content-Type": "application/json",
-  Authorization: "Bearer " + token,
+  "X-Twiggy-Web": "1",
 });
 async function api(path: string, data?: any, method = data ? "POST" : "GET") {
   const r = await fetch("/api/" + path, {
@@ -47,19 +46,21 @@ async function lines(
       if (line.trim()) onLine(JSON.parse(line.replace(/^data: /, "")));
   }
 }
-function remember(t: string) {
-  localStorage.setItem("twiggy", t);
-  token = t;
-}
 let boot: Promise<any>;
 async function start() {
-  const health = await api("health");
-  if (token)
-    try {
-      return [health, await api("profile")];
-    } catch {}
-  remember((await api("eval/token", {})).token);
-  return [health, await api("profile")];
+  // Migrate the previous client once. Future sessions use HttpOnly cookies.
+  const legacy = localStorage.getItem("twiggy");
+  const r = await fetch("/api/web/session", {
+    method: "POST",
+    headers: {
+      ...headers(),
+      ...(legacy ? { Authorization: "Bearer " + legacy } : {}),
+    },
+  });
+  if (!r.ok) throw Error("Could not open the kitchen. Please try again.");
+  const result = await r.json();
+  if (legacy) localStorage.removeItem("twiggy");
+  return result;
 }
 const mic = (
   <svg
@@ -202,10 +203,10 @@ function App() {
       E(e.reason?.message || "Please try again");
       e.preventDefault();
     };
-    (boot ??= start()).then(([health, user]) => {
+    (boot ??= start()).then(({ health, profile, bag }) => {
       H(health);
-      P(user);
-      refresh();
+      P(profile);
+      B(bag);
     });
     sessionStorage.seen = "yes";
     const timer = setTimeout(() => S(false), 1500);
@@ -373,7 +374,11 @@ function App() {
     }
   }
   async function profile(a: any) {
-    await api("profile", a, "PATCH");
+    const changed = await api("profile", a, "PATCH");
+    if (changed.cart_adjusted)
+      E(
+        "Bag updated to match your new diet and budget. Please review quantities.",
+      );
     P(await api("profile"));
     await refresh();
     C([]);
@@ -611,7 +616,8 @@ function App() {
             </div>
             <div className="art">
               <img
-                src="/assets/hero.png"
+                src="/assets/hero.webp"
+                fetchPriority="high"
                 alt="Momo Genie with a mango-painted brass thali"
               />
               <SpiceOrbit />
@@ -986,8 +992,8 @@ function App() {
               ))}
             </div>
             <p>
-              Updating preferences clears incompatible items and pending
-              approvals.
+              Saving removes incompatible dishes, reduces quantities to fit your
+              budget and clears pending approvals.
             </p>
             <button>Save profile</button>
           </form>
@@ -1000,14 +1006,10 @@ function App() {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   let a = Object.fromEntries(new FormData(e.currentTarget));
-                  remember(
-                    (
-                      await api(
-                        "auth/" + (e.nativeEvent as any).submitter.value,
-                        { ...a, profile: p },
-                      )
-                    ).token,
-                  );
+                  await api("auth/" + (e.nativeEvent as any).submitter.value, {
+                    ...a,
+                    profile: p,
+                  });
                   location.reload();
                 }}
               >
@@ -1033,7 +1035,7 @@ function App() {
               className="light"
               onClick={async () => {
                 await api("auth/logout", {});
-                remember("");
+
                 location.reload();
               }}
             >
@@ -1043,6 +1045,7 @@ function App() {
             <p>{location.origin}/mcp</p>
             <button
               onClick={async () => {
+                const { token } = await api("web/mcp-token", {});
                 await navigator.clipboard.writeText(token);
                 E("Copied. Keep your bearer token private.");
               }}

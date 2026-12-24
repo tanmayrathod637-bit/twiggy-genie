@@ -127,6 +127,42 @@ def refine(previous, current):
     return {**merged, **current}
 
 
+# Menu prices are whole rupees. Keep the spoken limit for later corrections.
+def strict_limit(t, cap):
+    return bool(
+        re.search(
+            r"\b(?:below|under|less than)\s*(?:₹|rs\.?|inr)?\s*"
+            + str(cap)
+            + r"\b(?!\s*min)",
+            t,
+        )
+        or re.search(r"\b" + str(cap) + r"\s*(?:rupees? |rupaye? )?se kam\b", t)
+    )
+
+
+ALLERGEN = r"(?:peanuts?|tree[ _-]?nuts?|dairy|milk|soya?|gluten|shellfish|eggs?)"
+ALLERGEN_LIST = (
+    ALLERGEN
+    + r"(?:\s*(?:,\s*(?:and |or )?|/|&|\band\b|\bor\b|\baur\b|\bya\b)\s*"
+    + ALLERGEN
+    + r")*"
+)
+
+
+def exclusions(text):
+    found = set()
+    for pattern in (
+        r"\b(?:no|without|allergic to|avoid|bina|exclude)\s+(" + ALLERGEN_LIST + r")\b",
+        r"\b(" + ALLERGEN_LIST + r")[ -](?:free|allergy|ke bina|mat|nahi)\b",
+    ):
+        for match in re.finditer(pattern, text):
+            for word in re.findall(ALLERGEN, match[1]):
+                found.add(
+                    "tree_nut" if word.startswith("tree") else normalize([word])[0]
+                )
+    return sorted(found)
+
+
 def parse(t):
     args = {}
     eta_match = re.search(r"(\d+)\s*(?:min|minute)", t)
@@ -166,17 +202,7 @@ def parse(t):
         args.update(min_spice=2, max_spice=3)
     elif re.search("spicy|teekha|tikha", t):
         args["min_spice"] = 4
-    exclude = []
-    for a in ["peanut", "dairy", "soy", "gluten", "shellfish", "egg", "tree nut"]:
-        if re.search(
-            r"\b(no |without |allergic to |avoid |bina )"
-            + a
-            + "|"
-            + a
-            + "s?[ -](free|allergy|ke bina|mat|nahi)",
-            t,
-        ):
-            exclude.append(a.replace(" ", "_"))
+    exclude = exclusions(t)
     if exclude:
         args["exclude"] = exclude
     for w in DISH_WORDS:
@@ -336,7 +362,20 @@ async def respond(t, call, meta):
         )
     )
     cap = min(p["budget"], memory.get("cap", p["budget"]))
+    strict = memory.get("strict", False)
     filters = memory.get("filters", {})
+
+    def compatible(d):
+        profile = {
+            **p,
+            "allergens": normalize(p["allergens"] + filters.get("exclude", [])),
+        }
+        return (
+            safe(d, profile)
+            and (not filters.get("veg_only") or d["veg_type"] == "veg")
+            and (not filters.get("jain") or d["jain_friendly"])
+        )
+
     context = memory.get("context", {})
     prefix = ""
     if context.get("ask_budget") and re.fullmatch(r"\d+(?: tak)?", t):
@@ -348,7 +387,12 @@ async def respond(t, call, meta):
     def save(**fields):
         with transaction() as (_, user):
             user.memory = dict(
-                hi=hi, filters=filters, cap=cap, context=context, **fields
+                hi=hi,
+                filters=filters,
+                cap=cap,
+                strict=strict,
+                context=context,
+                **fields,
             )
 
     def answer(text, **kw):
@@ -356,7 +400,16 @@ async def respond(t, call, meta):
 
     async def preview():
         result = await call("preview_order")
-        if result["total"] > cap:
+        if not all(compatible(i) for i in result["items"]):
+            save()
+            return answer(
+                say(
+                    "Please remove items that conflict with your food restrictions.",
+                    "Pehle cart se diet ya allergy se conflict karne wali dish hatao.",
+                ),
+                refused=True,
+            )
+        if result["total"] > cap - int(strict):
             save()
             return answer(
                 say(
@@ -402,7 +455,7 @@ async def respond(t, call, meta):
             user.memory = (
                 {"hi": hi}
                 if t in ("reset", "start over")
-                else {"hi": hi, "cap": cap, "filters": filters}
+                else {"hi": hi, "cap": cap, "strict": strict, "filters": filters}
             )
         return answer(
             say(
@@ -508,7 +561,8 @@ async def respond(t, call, meta):
         total = bag["total"] + dishes[k]["price"] * n
         if line:
             total -= line["price"] * n
-        require(total <= cap, "That would exceed your requested budget.")
+        require(compatible(dishes[k]), "Diet or allergen conflict")
+        require(total <= cap - int(strict), "That would exceed your requested budget.")
         if replace:
             await call("edit_cart", dish_id=replace, quantity=n, replacement_id=k)
         else:
@@ -595,7 +649,7 @@ async def respond(t, call, meta):
         n = edit["qty"]
         if n is not None:
             total = bag["total"] + (n - old["quantity"]) * old["price"]
-            if total > cap:
+            if total > cap - int(strict):
                 return answer(
                     say(
                         f"₹{total} exceeds your ₹{cap} limit.",
@@ -651,6 +705,8 @@ async def respond(t, call, meta):
         args["exclude"] = sorted(set(args.get("exclude", []) + ["soy"]))
     prior = context.get("search", {})
     cap, stated, corrected = budget_change(t, cap, p["budget"])
+    if stated or corrected:
+        strict = stated and strict_limit(t, cap)
     follow = (
         bool(prior)
         and not old
@@ -784,7 +840,7 @@ async def respond(t, call, meta):
     args.update(filters)
     cap = min(p["budget"], args.pop("max_price", cap))
     save()
-    remaining = cap - bag["total"]
+    remaining = cap - int(strict) - bag["total"]
     if old:
         remaining += old["quantity"] * old["price"]
         if mild:

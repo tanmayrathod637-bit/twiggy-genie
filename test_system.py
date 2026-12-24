@@ -19,6 +19,93 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_grouped_allergens(self):
+        from agent import exclusions
+
+        for phrase in [
+            "without peanuts or dairy",
+            "bina peanuts aur milk",
+            "peanuts and dairy free",
+            "no peanuts, dairy",
+        ]:
+            self.assertEqual(exclusions(phrase), ["dairy", "peanut"])
+        self.assertEqual(
+            exclusions("allergic to soy, tree nuts and eggs"),
+            ["egg", "soy", "tree_nut"],
+        )
+        result = self.chat("veg food without peanuts or dairy under 450")
+        self.assertTrue(result["choices"])
+        for d in result["choices"]:
+            self.assertFalse({"peanut", "dairy"} & set(d["allergens"]))
+        self.assertTrue(self.chat("first")["preview"])
+
+    def test_strict_price(self):
+        for phrase in ["strictly below ₹114", "under 114", "less than 114"]:
+            result = self.chat("veg " + phrase)
+            self.assertTrue(result["choices"])
+            self.assertTrue(all(d["price"] < 114 for d in result["choices"]))
+        self.assertTrue(
+            any(d["price"] == 114 for d in self.chat("pav bhaji up to ₹114")["choices"])
+        )
+
+    def test_budget_reconcile(self):
+        self.fresh(budget=1000)
+        old = self.preview(2)
+
+        def lower(limit):
+            response = self.c.patch(
+                "/api/profile", headers=self.h, json={"budget": limit}
+            )
+            self.assertTrue(response.json()["cart_adjusted"])
+
+        lower(400)
+        self.assertEqual(self.call("view_cart")["total"], 343)
+        self.call("place_order", True, confirmation_id=old)
+        lower(250)
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        self.call("preview_order", True)
+
+    def test_cookie_migration(self):
+        web = {"X-Twiggy-Web": "1"}
+        old = self.preview()
+        session = self.c.post("/api/web/session", headers={**web, **self.h})
+        self.assertIn("HttpOnly", session.headers["set-cookie"])
+        self.assertIn("SameSite=strict", session.headers["set-cookie"])
+        self.assertEqual(session.json()["bag"]["total"], 343)
+        self.assertEqual(self.c.get("/api/profile", headers=self.h).status_code, 401)
+        self.assertEqual(self.c.post("/mcp", headers=web).status_code, 401)
+        self.assertEqual(self.c.get("/api/profile").status_code, 401)
+        self.assertEqual(
+            self.c.patch(
+                "/api/profile",
+                headers={**web, "Origin": "https://example.org"},
+                json={"budget": 55},
+            ).status_code,
+            403,
+        )
+        bearer = self.c.post("/api/web/mcp-token", headers=web).json()["token"]
+        self.assertEqual(
+            self.c.get(
+                "/api/profile", headers={"Authorization": "Bearer " + bearer}
+            ).status_code,
+            200,
+        )
+        self.c.post("/api/auth/logout", headers=web).raise_for_status()
+        self.assertEqual(self.c.get("/api/profile", headers=web).status_code, 401)
+
+    def test_throttle(self):
+        from app import throttle, HTTPException
+        from unittest.mock import patch
+
+        with patch("app.time.time", return_value=1000):
+            throttle(None, "check", 1, "test")
+            with self.assertRaises(HTTPException) as err:
+                throttle(None, "check", 1, "test")
+            self.assertEqual(err.exception.status_code, 429)
+            throttle(None, "check", 1, "different")
+        with patch("app.time.time", return_value=1060):
+            throttle(None, "check", 1, "test")
+
     def test_chat_price_correction(self):
         from unittest.mock import patch
 
