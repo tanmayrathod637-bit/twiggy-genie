@@ -55,9 +55,9 @@ The first runs independently against a temporary SQLite database. The other thre
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
 | Mean tool calls per task | 3.65 |
-| Mean task time | 306.8 ms |
+| Mean task time | 305.05 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 42 / 42 |
+| Backend regression tests | 47 / 47 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -79,7 +79,7 @@ Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations a
 
 Try “mujhe teekha khana chahiye bina peanut”, “pehli”, “isko do kar do”, “kam teekha dikhao”, then “first”. Check the new preview before confirming. Say “nahi” to dismiss the confirmation. Use “reset” to forget conversational filters while keeping the cart and profile. Each new selection clears the previous chat approval. A guest with several cart lines can answer a quantity clarification with “first” or “second”.
 
-Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives the current request, a search schema and a summary of previous spice, texture and price sorting preferences. It cannot set numeric budgets or call checkout. Avoid personal details in chat.
+Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives the current request, a request classification schema and a summary of previous spice, texture, meal style and price sorting preferences. It cannot set numeric budgets or call checkout. Avoid personal details in chat.
 
 ## Bonus feature walkthrough
 
@@ -111,3 +111,9 @@ The database enforces fixed one-minute request windows. Per peer, guest creation
 The separate fallback suite passed 5 of 5 local scenarios. The unchanged sample evaluation still records all five as failures. Run python fallback_checks.py with the server running. These tests use fresh profiles, verify dish IDs against the catalogue, check the city, opening status, quantity, price, diet and listed allergens, preview a selected alternative, decline checkout and confirm there is no order.
 
 When a dish is missing, Genie looks for dishes sharing an ingredient and preserves the requested quantity. A bulk request for five or more portions can prompt a total versus per-person question. Per-person answers cannot raise the profile cap. For a different category, Genie asks permission before suggesting dishes. If the budget is too low, it may quote the minimum eligible total within the profile cap and asks for a new limit. Only an explicit amount changes the budget. A reply to an alternatives question never authorizes checkout.
+
+### Try conversational search
+
+Start with “pet bharna hai under 400”, then “jeb thodi tight hai”. Genie keeps the filling preference and price ceiling while sorting by price. “Gym se aaya hu” looks for protein-related ingredient names. “Ghar jaisa” and “kuch halka” suggest homestyle and lighter options. These are estimates from dish names. The catalogue does not verify serving sizes or nutrient amounts.
+
+“Kal wala” checks yesterday in India among the last 30 non-cancelled orders. A suggestion still needs selection and review. A question like “cancel order kaise kare?” opens help and clears pending checkout approval. Live web answers are unavailable.

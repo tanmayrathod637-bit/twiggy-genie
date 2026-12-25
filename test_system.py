@@ -19,6 +19,82 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_semantic_styles(self):
+        from tools_api import MEAL_STYLES
+
+        for text, style in [
+            ("pet bharna hai bhai", "filling"),
+            ("gym se aaya hu", "protein"),
+            ("mummy ke haath ka khana yaad aa raha", "homestyle"),
+            ("kuch halka phulka", "light"),
+            ("घर जैसा खाना", "homestyle"),
+        ]:
+            self.fresh(diet="veg", allergens=["peanut"])
+            result = self.chat(text)
+            self.assertEqual(result.get("meal_style"), style, result)
+            for item in result["choices"]:
+                self.assertEqual(item["veg_type"], "veg")
+                self.assertNotIn("peanut", item["allergens"])
+                self.assertTrue(
+                    any(key in item["name"].lower() for key in MEAL_STYLES[style])
+                )
+
+    def test_value_refinement(self):
+        self.chat("pet bharna hai under 400")
+        for text in ["jeb thodi tight hai", "thoda aur sasta dikha"]:
+            result = self.chat(text)
+            self.assertEqual(result["intent"], "refine")
+            self.assertEqual(result["meal_style"], "filling")
+            prices = [i["price"] for i in result["choices"]]
+            self.assertEqual(prices, sorted(prices))
+            self.assertLessEqual(max(prices), 400)
+
+    def test_read_only_questions(self):
+        item = self.call("search_restaurants")["items"][0]
+        self.call("add_to_cart", dish_id=item["id"])
+        self.chat("checkout")
+        self.assertEqual(
+            self.chat("paneer mein kitna protein hai?")["intent"], "question"
+        )
+        self.assertEqual(self.chat("haan")["meal_style"], "protein")
+        self.assertEqual(self.chat("aaj ka mausam?")["intent"], "live_info")
+        self.assertEqual(self.call("view_cart")["total"], item["price"])
+        self.assertTrue(self.chat("yes")["clarify"])
+
+    def test_cancel_question(self):
+        item = self.call("search_restaurants")["items"][0]
+        self.call("add_to_cart", dish_id=item["id"])
+        order = self.call(
+            "place_order", confirmation_id=self.call("preview_order")["confirmation_id"]
+        )
+        for message in [
+            "cancel order kaise kare",
+            "cancel order?",
+            "don't cancel my order",
+        ]:
+            self.assertEqual(self.chat(message)["intent"], "cancel_help")
+        self.assertNotEqual(
+            self.call("track_order", order_id=order["order_id"])["status"], "CANCELLED"
+        )
+        self.assertTrue(self.chat("wahi kal wala mangwa de")["clarify"])
+        self.assertEqual(self.chat("haan")["choices"][0]["id"], item["id"])
+
+    def test_indirect_model_route(self):
+        from unittest.mock import patch
+
+        with patch(
+            "agent.model", return_value={"intent": "question", "query": "paneer"}
+        ):
+            self.assertEqual(self.chat("describe fermentation")["intent"], "question")
+        with patch(
+            "agent.model",
+            return_value={"meal_style": "homestyle", "query": "imaginary"},
+        ):
+            self.assertEqual(
+                self.chat("missing my childhood dinners")["meal_style"], "homestyle"
+            )
+        self.assertEqual(self.call("view_cart")["total"], 0)
+
     def test_budget_clarification(self):
         self.assertTrue(self.chat("budget optimizer spicy under ₹450")["clarify"])
         res = self.chat("2")
@@ -393,7 +469,7 @@ class System(unittest.TestCase):
                                 "tool_calls": [
                                     {
                                         "function": {
-                                            "name": "search_restaurants",
+                                            "name": "interpret_request",
                                             "arguments": '{"query":"dosa"}',
                                         }
                                     }

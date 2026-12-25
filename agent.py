@@ -253,12 +253,74 @@ def reserve(delay=None):
         return True
 
 
+def craving(t):
+    """Translate common speech into catalogue preferences, never a cart action."""
+    hints = {}
+    if re.search(
+        r"\b(jeb (?:thodi )?(?:tight|khali)|paise (?:thode )?kam|broke|on a budget|budget (?:is )?tight|pocket (?:is )?tight)\b|जेब तंग|सस्ता",
+        t,
+    ):
+        hints["cheapest_first"] = True
+    for style, pattern in (
+        (
+            "light",
+            r"halka(?: phulka)?|light meal|something light|not too heavy|pet halka|हल्का",
+        ),
+        (
+            "homestyle",
+            r"(?:maa|mummy|mumma|mom)(?: ke| ka|'s)? (?:haath|hath|khana|cooking)|ghar (?:ka|jaisa)|home[ -]?(?:style|cooked)|घर जैसा",
+        ),
+        ("protein", r"gym se|after (?:the )?gym|post[ -]?workout|protein|जिम से"),
+        (
+            "filling",
+            r"pet bhar\w*|bhar pet|full meal|(?:bahut|bohot|bahot) bh[uo]+kh|starving|filling|very hungry|पेट भरना",
+        ),
+    ):
+        if re.search(r"(?<!\w)(?:" + pattern + r")(?!\w)", t):
+            hints["meal_style"] = style
+            break
+    return hints
+
+
+def question_route(t):
+    if re.search(r"\b(cancel(?: my)? order|order cancel)\b", t):
+        if not re.fullmatch(
+            r"(?:please )?(?:cancel (?:my )?order|order cancel(?: kar do| karo)?)(?: please)?",
+            t,
+        ):
+            return "cancel_help"
+    if re.search(r"\b(weather|forecast|news|mausam|live score)\b", t) and not re.search(
+        r"\b(suggest|recommend|dikhao|khana|order)\b", t
+    ):
+        return "live_info"
+    if re.search(
+        r"^(?:what (?:is|are)|explain|tell me about|how (?:do i|to|does|many|much)|difference between|why is)\b|(?:kya hota hai|kaise ban\w*|kitna protein|kitni calories)\b",
+        t,
+    ):
+        if re.search(
+            r"\b(?:price|cost|eta|cheapest|fastest|spiciest|available|status|best|suggest|recommend)\b",
+            t,
+        ):
+            return None
+        return "question"
+    return None
+
+
 class SearchHint(BaseModel):
+    meal_style: MealStyle | None = None
     query: str = Field(default="", max_length=80)
     cuisine: str = Field(default="", max_length=40)
     min_spice: int = Field(default=0, ge=0, le=5)
     max_spice: int = Field(default=5, ge=0, le=5)
-    intent: Literal["search", "refine", "new_search", "alternatives"] = "search"
+    intent: Literal[
+        "search",
+        "refine",
+        "new_search",
+        "alternatives",
+        "question",
+        "live_info",
+        "clarify",
+    ] = "search"
     crunchy: bool = False
     cheapest_first: bool = False
     veg_only: bool = False
@@ -281,7 +343,7 @@ async def model(t, meta, summary=None):
         messages=[
             {
                 "role": "system",
-                "content": "Interpret Hinglish food requests as one search. Decide whether the user is refining prior preferences, asking for alternatives or starting a new search. Return only requested changes. Sasta means cheapest_first. Tadka, chatpata and craving descriptions are tastes, not dish names. Omit query and cuisine unless a specific dish or cuisine is requested. Never set prices or order. Previous preference summary is "
+                "content": "Classify multilingual and code-switched messages by meaning. For explanations or general knowledge return question, for current external facts live_info, for ambiguous messages clarify. For meal suggestions infer meal_style only when implied, e.g. homesick means homestyle, gym means protein, ravenous means filling. Decide whether the user is refining prior preferences, asking for alternatives or starting a new search. Return only requested changes. Sasta means cheapest_first. Tadka, chatpata and craving descriptions are tastes, not dish names. Omit query and cuisine unless a specific dish or cuisine is requested. Never set prices or order. Previous preference summary is "
                 + json.dumps(summary or {}),
             },
             {"role": "user", "content": t},
@@ -290,7 +352,7 @@ async def model(t, meta, summary=None):
             dict(
                 type="function",
                 function=dict(
-                    name="search_restaurants",
+                    name="interpret_request",
                     parameters=schema,
                 ),
             )
@@ -314,7 +376,7 @@ async def model(t, meta, summary=None):
             j = r.json()
             meta.update(model=body["model"], usage=j.get("usage"))
             fn = j["choices"][0]["message"]["tool_calls"][0]["function"]
-            if fn["name"] != "search_restaurants":
+            if fn["name"] != "interpret_request":
                 raise ValueError("Unexpected tool")
             return SearchHint.model_validate_json(
                 fn["arguments"], strict=True
@@ -325,9 +387,21 @@ async def model(t, meta, summary=None):
 
 
 async def respond(t, call, meta, plan_id=None):
+    is_question = "?" in t
     raw = " ".join(t.lower().split()).strip(" .!?")
     t = normalise_speech(raw)
-    familiar = bool(re.search(r"\b(usual|repeat|wahi purana|roz wala)\b", t))
+    # A follow-up to an informational question can only start another lookup.
+    if t in ("yes", "haan", "ha", "han"):
+        with transaction() as (_, user):
+            t = {"protein": "protein", "recent": "repeat"}.get(
+                user.memory.get("suggest"), t
+            )
+    yesterday = bool(
+        re.search(r"\b(kal wal[ai]|yesterday.s order|same as yesterday)\b", t)
+    )
+    familiar = yesterday or bool(
+        re.search(r"\b(usual|repeat|wahi purana|roz wala)\b", t)
+    )
     counts = {}
     with transaction() as (s, u):
         p = u.profile
@@ -338,11 +412,19 @@ async def respond(t, call, meta, plan_id=None):
                 .order_by(Order.created.desc())
                 .limit(30)
             )
+            if yesterday:
+                ist = timezone(timedelta(hours=5.5))
+                day = datetime.now(ist).date() - timedelta(days=1)
             for order in past:
+                if (
+                    yesterday
+                    and datetime.fromtimestamp(order.created, ist).date() != day
+                ):
+                    continue
                 for item in order.receipt["items"]:
                     k = item["id"]
                     counts[k] = counts.get(k, 0) + 1
-                if "repeat" in t:
+                if yesterday or "repeat" in t:
                     break
         memory = u.memory.copy()
         last = s.scalar(
@@ -353,6 +435,9 @@ async def respond(t, call, meta, plan_id=None):
 
     hi = (
         memory.get("hi", False)
+        or bool(
+            re.search(r"jeb |pet |mummy |ghar |gym se|kal wala|[\u0900-\u097f]", raw)
+        )
         or bool(re.search(r"\b(kurkur[aei]|karar[aei]|bhee|bhi|chahiye)\b", raw))
         or bool(
             re.search(
@@ -381,6 +466,68 @@ async def respond(t, call, meta, plan_id=None):
 
     def say(en, hindi):
         return hindi if hi else en
+
+    def interrupt_preview(suggest=None):
+        # A later yes must not confirm an order after the topic changed.
+        with transaction() as (_, user):
+            user.preview = None
+            user.memory = {
+                **{k: v for k, v in memory.items() if k not in ("pending", "suggest")},
+                "context": {k: v for k, v in context.items() if k != "offer"},
+                "suggest": suggest,
+            }
+
+    def inform(route):
+        meta["intent"] = route
+        nutrition = route == "question" and re.search(r"protein|calorie|nutrition", t)
+        interrupt_preview("protein" if nutrition else None)
+        if route == "cancel_help":
+            return dict(
+                text=say(
+                    "Only placed or accepted orders can be cancelled. Say ‘cancel order’ to cancel your latest order.",
+                    "Sirf PLACED ya ACCEPTED order cancel ho sakta hai. Latest order ke liye ‘cancel order’ bolo.",
+                )
+            )
+        if route == "live_info":
+            return dict(
+                text=say(
+                    "I can’t check live web updates yet. What food would you like?",
+                    "Abhi live web updates nahi dekh sakta. Kya khana hai?",
+                )
+            )
+        if route == "clarify":
+            return dict(
+                text=say(
+                    "Would you like a snack or a full meal?",
+                    "Snack chahiye ya pet bhar ke khana hai?",
+                ),
+                clarify=True,
+            )
+        if nutrition:
+            return dict(
+                text=say(
+                    "The menu has no verified nutrition values. Should I show dishes by ingredient name?",
+                    "Menu mein nutrition values nahi hain. Naam ke hisaab se dishes dikhaun?",
+                ),
+                clarify=True,
+            )
+        if re.search(r"checkout|place (?:an )?order|order kaise", t):
+            return dict(
+                text="Choose a dish, review the cart and say yes to the preview. Orders above ₹2,000 need another confirmation."
+            )
+        return dict(
+            text=say(
+                "I can help with menu options, prices and delivery times. What would you like to check?",
+                "Main menu, price aur delivery time bata sakta hoon. Kya dekhna hai?",
+            ),
+            clarify=True,
+        )
+
+    route = question_route(t)
+    if route or (
+        is_question and re.search(r"\b(cancel(?: my)? order|order cancel)\b", t)
+    ):
+        return inform(route or "cancel_help")
 
     offer = context.get("offer")
     # A reply to an alternatives question authorizes another search only.
@@ -627,7 +774,7 @@ async def respond(t, call, meta, plan_id=None):
         )
 
     save()
-    if "track" in t or "cancel order" in t:
+    if "track" in t or re.search(r"\b(cancel(?: my)? order|order cancel)\b", t):
         if not last:
             return answer("No active orders.")
         state = await call(
@@ -823,6 +970,23 @@ async def respond(t, call, meta, plan_id=None):
             await call("edit_cart", dish_id=old["id"], quantity=n)
             return await preview() if n else answer(say("Removed.", "Hata diya."))
         t = edit["dest"]
+    if yesterday and not counts:
+        interrupt_preview("recent" if last else None)
+        if not last:
+            return answer(
+                say(
+                    "No previous orders. What would you like?",
+                    "Koi purana order nahi mila. Kya khaoge?",
+                ),
+                clarify=True,
+            )
+        return answer(
+            say(
+                "No order found for yesterday. Show the most recent one?",
+                "Kal ka order nahi mila. Latest order dekhna hai?",
+            ),
+            clarify=True,
+        )
     if familiar and not counts:
         return answer("No past order yet. Kya khaoge?", clarify=True)
     if not old and t in [
@@ -846,7 +1010,7 @@ async def respond(t, call, meta, plan_id=None):
             return answer(
                 "That restaurant is not listed in your city. Try another?", clarify=True
             )
-    args = parse(t)
+    args = {**craving(t), **parse(t)}
     if re.search(r"\b(snacks?|nashta|namkeen)\b", t) and not args.get("query"):
         args["cuisine"] = "Street Food"
     if "thali" in t:
@@ -911,10 +1075,17 @@ async def respond(t, call, meta, plan_id=None):
         summary = {
             k: v
             for k, v in prior.items()
-            if k in ("min_spice", "max_spice", "crunchy", "cheapest_first")
+            if k
+            in ("min_spice", "max_spice", "crunchy", "cheapest_first", "meal_style")
         }
         hint = await model(t, meta, summary)
         mode = hint.pop("intent", "search")
+        if mode in ("question", "live_info", "clarify") and not args:
+            return inform(mode)
+        if hint.get("meal_style"):
+            for key in ("query", "cuisine"):
+                if (hint.get(key) or "").lower() not in t:
+                    hint.pop(key, None)
         if mode == "alternatives" and prior:
             more = True
         if mode == "new_search" and not args:
@@ -945,6 +1116,9 @@ async def respond(t, call, meta, plan_id=None):
             "exclude": sorted(set(hint.get("exclude", []) + args.get("exclude", []))),
         }
         args = {k: v for k, v in args.items() if v or k == "max_spice"}
+    meta["intent"] = (
+        "recall" if familiar else "swap" if old else "refine" if follow else "search"
+    )
     if follow and (args or corrected or more or stated):
         args = refine(prior, args)
     if accepted_offer:
@@ -967,6 +1141,8 @@ async def respond(t, call, meta, plan_id=None):
             f"Samajh gaya, ab limit ₹{cap} hai. ",
         )
     if not args and not old and not familiar:
+        interrupt_preview()
+        meta["intent"] = "clarify"
         return answer(
             say(
                 "Which dish or cuisine would you like?",
@@ -995,7 +1171,15 @@ async def respond(t, call, meta, plan_id=None):
         k: v
         for k, v in args.items()
         if k
-        in ("query", "cuisine", "cheapest_first", "crunchy", "min_spice", "max_spice")
+        in (
+            "query",
+            "cuisine",
+            "meal_style",
+            "cheapest_first",
+            "crunchy",
+            "min_spice",
+            "max_spice",
+        )
     }
     same = (
         preferences == prior
@@ -1036,7 +1220,11 @@ async def respond(t, call, meta, plan_id=None):
             unseen = [i for i in items if i["id"] not in previous_ids]
             if unseen or more:
                 items = unseen
-        if search.get("crunchy") or search.get("cheapest_first"):
+        if (
+            search.get("meal_style")
+            or search.get("crunchy")
+            or search.get("cheapest_first")
+        ):
             # Keep the top ranked listing for each dish before showing variants.
             unique = {}
             for i in items:
@@ -1292,6 +1480,27 @@ async def respond(t, call, meta, plan_id=None):
             refused=True,
             clarify=True,
         )
+    if args.get("meal_style"):
+        style = args["meal_style"]
+        meta["meal_style"] = style
+        prefix += {
+            "protein": say(
+                "Picked by ingredient names. Protein amounts aren’t listed. ",
+                "Dish ke naam se chuna hai. Protein ke grams menu mein nahi hain. ",
+            ),
+            "light": say(
+                "These usually make a lighter meal. ",
+                "Kuch halka chahiye toh ye dekho. ",
+            ),
+            "filling": say(
+                "These are usually filling. Portion sizes aren’t listed. ",
+                "Pet bharne ke liye ye dekho. Portion size menu mein nahi hai. ",
+            ),
+            "homestyle": say(
+                "For a taste of home, try these. ",
+                "Ghar jaisa khana chahiye toh ye dekho. ",
+            ),
+        }[style]
     context["shown"] = (previous_ids + [x["id"] for x in matches])[-24:]
     if previous_ids and all(x["id"] not in previous_ids for x in matches):
         prefix += say("Here are some other options. ", "Ye kuch aur options hain. ")

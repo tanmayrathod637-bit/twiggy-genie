@@ -83,6 +83,31 @@ def usually_crisp(dish):
     return dish["name"].split(" (")[0].lower() in CRISP_DISHES
 
 
+MealStyle = Literal["filling", "protein", "homestyle", "light"]
+# Cuisine heuristics only. These are neither ingredient checks nor nutrition data.
+MEAL_STYLES = {
+    "filling": (
+        "thali",
+        "biryani",
+        "chole bhature",
+        "paratha",
+        "khichdi",
+        "chicken bowl",
+    ),
+    "protein": ("paneer", "chicken", "dal makhani", "sprouts", "egg ", "fish", "chole"),
+    "homestyle": (
+        "khichdi",
+        "dal makhani",
+        "paratha",
+        "jeera rice",
+        "thali",
+        "lemon rice",
+        "upma",
+    ),
+    "light": ("salad", "idli", "upma", "sprouts", "khichdi"),
+}
+
+
 @mcp.tool()
 def search_restaurants(
     query: str = "",
@@ -98,9 +123,10 @@ def search_restaurants(
     city: str = "",
     crunchy: bool = False,
     cheapest_first: bool = False,
+    meal_style: MealStyle | None = None,
     limit: Annotated[int, Field(ge=1, le=100)] = 20,
 ) -> Result:
-    """Search open restaurants and eligible dishes in the user's delivery city. Prices INR, ETA minutes. Crunchy uses typical dish texture inferred from names."""
+    """Search open restaurants and eligible dishes in the user's delivery city. Prices INR, ETA minutes. Crunchy and meal_style use dish names, without verified nutrition or portion data."""
     with transaction() as (_, u):
         require(
             not city or city.lower() == u.profile["city"].lower(),
@@ -124,6 +150,15 @@ def search_restaurants(
         )
         if crunchy:
             found = [i for i in found if usually_crisp(i)]
+        if meal_style:
+            found = [
+                item
+                for item in found
+                if any(
+                    word in item["name"].split(" (")[0].lower()
+                    for word in MEAL_STYLES[meal_style]
+                )
+            ]
         if cheapest_first:
             found.sort(key=lambda i: i["price"])
         ids = list(dict.fromkeys(i["restaurant_id"] for i in found))
