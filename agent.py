@@ -1600,7 +1600,11 @@ async def respond(t, call, meta, plan_id=None):
             ),
         }[style]
     context["shown"] = (previous_ids + [x["id"] for x in matches])[-24:]
-    if previous_ids and all(x["id"] not in previous_ids for x in matches):
+    if (
+        lang not in conversation.PICKS
+        and previous_ids
+        and all(x["id"] not in previous_ids for x in matches)
+    ):
         prefix += say("Here are some other options. ", "Ye kuch aur options hain. ")
     save(ids=[x["id"] for x in matches], qty=n, replace=old and old["id"])
     if not old and (
@@ -1640,7 +1644,13 @@ async def respond(t, call, meta, plan_id=None):
             alternative=bool(p["allergens"]),
             menu_pick=True,
         )
-    if same and not old and previous_ids and not p["allergens"]:
+    if (
+        lang not in conversation.PICKS
+        and same
+        and not old
+        and previous_ids
+        and not p["allergens"]
+    ):
         first = matches[0]
         return answer(
             say(

@@ -36,6 +36,7 @@ class System(unittest.TestCase):
                 self.assertLessEqual(choice["price"], 400)
                 self.assertIn("paneer", choice["name"].lower())
         self.assertIn("choices", self.chat("pneer under 400"))
+        self.assertIn("நிமிடங்கள்", self.chat("எனக்கு பனீர் ₹400")["text"])
 
     def test_dialogue_isolation(self):
         from unittest.mock import patch
