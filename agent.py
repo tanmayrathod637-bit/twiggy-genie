@@ -391,7 +391,7 @@ async def respond(t, call, meta, plan_id=None):
     is_question = "?" in t
     raw = " ".join(t.lower().split()).strip(" .!?")
     lang = conversation.language(raw)
-    t = normalise_speech(conversation.normalize_food(raw))
+    t = normalise_speech(conversation.normalize_food(conversation.spoken_request(raw)))
     # A follow-up to an informational question can only start another lookup.
     if t in ("yes", "haan", "ha", "han"):
         with transaction() as (_, user):
@@ -777,6 +777,12 @@ async def respond(t, call, meta, plan_id=None):
                 refused=True,
             )
         save(pending=result["confirmation_id"])
+        if lang in conversation.REVIEWS and not result["above_budget"]:
+            return answer(
+                f"₹{result['total']} · "
+                + conversation.REVIEWS[lang].format(eta=result["eta"]),
+                preview=result,
+            )
         return answer(
             f"₹{result['total']} · {result['eta']} min. "
             + (
@@ -800,6 +806,10 @@ async def respond(t, call, meta, plan_id=None):
         "yes confirm",
         "haan kar do",
     ]:
+        if is_question:
+            return answer(
+                "Please send a clear yes or no after reviewing the cart.", clarify=True
+            )
         if not memory.get("pending"):
             return answer("Please review your bag first.", clarify=True)
         res = await call("place_order", confirmation_id=memory["pending"])

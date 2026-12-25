@@ -55,9 +55,9 @@ The first runs independently against a temporary SQLite database. The other thre
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
 | Mean tool calls per task | 3.65 |
-| Mean task time | 323.925 ms |
+| Mean task time | 378.975 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 57 / 57 |
+| Backend regression tests | 60 / 60 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -137,3 +137,11 @@ Tap ♡ on an Explore or chat card, or say “Yaad rakho mujhe dosa pasand hai�
 - Taste preferences persist independently of chat resets for the same account. Sign in to use them across devices. Guest profiles are tied to the guest session.
 - Up to 12 saved favourites and a spice preference affect ranking. The top five dish families from up to 30 most recent non-cancelled orders contribute to “For me”. Tap × to remove a pin. Clear taste memory also excludes past orders from this ranking. Order history, Craving DNA and explicit “My usual” remain available.
 - MCP search_restaurants accepts optional personalized=true and similar_to="dosa". Fixed culinary tags and dish-name tokens support local cosine similarity without a paid embedding API. Coverage depends on the catalogue. No tag is used to certify allergen safety.
+
+### Multilingual dictation and read-aloud
+
+Choose the microphone language on the left of the composer. The eight settings are English (India), Hindi including Hinglish, Marathi, Gujarati, Tamil, Telugu, Kannada and Bengali. Tap the mic, speak, then check the draft before pressing Send. Example flow in Hindi: “मुझे तीन सौ रुपये के अंदर पनीर चाहिए बिना मूंगफली के” → “पहला वाला” → “कार्ट दिखाओ” → “नहीं”. An exact affirmative such as “हाँ” still needs a valid preview and manual submission.
+
+Select Listen under a reply to play it once, Stop to interrupt or Voice on for automatic playback. A matching device voice and browser speech support are required. Mixed-language recognition and pronunciation vary. The app sends only submitted text to chat. The browser or OS speech service may process audio remotely. Only the microphone language setting is stored locally by this feature.
+
+For a repeatable browser check, run the app locally, install Playwright and Chromium, then run `BASE_URL=http://127.0.0.1:8000 python voice_check.py`. The test uses simulated speech events with real chat and cart requests. It does not measure microphone accuracy or audio quality.

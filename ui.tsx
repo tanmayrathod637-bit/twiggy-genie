@@ -1,3 +1,4 @@
+import { useVoice, locales } from "./voice";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { SpiceOrbit, Tadka } from "./brass";
@@ -400,7 +401,6 @@ function App() {
     [text, T] = useState(""),
     [chat, C] = useState<any[]>([]),
     [busy, F] = useState(false),
-    [voice, V] = useState(false),
     [search, Q] = useState(""),
     [list, L] = useState<any>({ items: [] }),
     [weather, W] = useState<any>(),
@@ -411,18 +411,11 @@ function App() {
       !sessionStorage.seen &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches,
     ),
-    [listen, Listening] = useState(false),
     [timeLimit, Time] = useState(0),
     [rating, Rating] = useState(0);
-  const recorder = useRef<any>(null),
-    requestId = useRef(0);
-  useEffect(
-    () => () => {
-      recorder.current?.abort();
-      window.speechSynthesis?.cancel();
-    },
-    [],
-  );
+  const voice = useVoice(text, T, E, page);
+  const { recorder, listen } = voice;
+  const requestId = useRef(0);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -630,6 +623,7 @@ function App() {
   }, [room, page, p]);
   async function send(t = text, planId?: string) {
     if (!t.trim() || busy || recorder.current) return;
+    const request = voice.beforeSend();
     T("");
     go("Ask Genie");
     F(true);
@@ -650,49 +644,11 @@ function App() {
         { text: t, plan_id: planId },
       );
       if (message.taste_changed || message.order) await updateTaste();
-      if (voice && window.speechSynthesis) {
-        let a = new SpeechSynthesisUtterance(message.text);
-        a.lang = "en-IN";
-        speechSynthesis.speak(a);
-      }
+      voice.readReply(message.text, chat.length, request);
       await refresh();
       O(await api("orders"));
     } finally {
       F(false);
-    }
-  }
-  function speak() {
-    if (recorder.current) {
-      recorder.current.stop();
-      return;
-    }
-    window.speechSynthesis?.cancel();
-    const Rec =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-    if (!Rec) {
-      E("Voice input unavailable here. Use Chrome or type your request.");
-      return;
-    }
-    const rec = new Rec();
-    recorder.current = rec;
-    rec.lang = "en-IN";
-    rec.onresult = (e) => {
-      V(!!window.speechSynthesis);
-      T(e.results[0][0].transcript.trim());
-      go("Ask Genie");
-    };
-    rec.onerror = () => E("Microphone unavailable. You can type instead.");
-    rec.onend = () => {
-      recorder.current = null;
-      Listening(false);
-    };
-    Listening(true);
-    try {
-      rec.start();
-    } catch {
-      rec.onend();
-      E("Could not start your microphone. You can type instead.");
     }
   }
   async function profile(a: any) {
@@ -771,38 +727,59 @@ function App() {
           ? "Snack time"
           : "Dinner";
   const prompt = (
-    <form
-      className="prompt"
-      onSubmit={(e) => {
-        e.preventDefault();
-        send();
-      }}
-    >
-      <b>≋</b>
-      <input
-        aria-label="Ask Genie"
-        placeholder={
-          listen ? "Listening…" : "Ask Genie about food or the world…"
-        }
-        value={text}
-        onChange={(e) => T(e.target.value)}
-      />
-      <button
-        type="button"
-        aria-label={listen ? "Stop listening" : "Voice input"}
-        aria-pressed={listen}
-        disabled={busy}
-        className="mic"
-        onClick={speak}
-      >
-        {listen ? "■" : mic}
-      </button>
-      {text && (
-        <button disabled={busy || listen} aria-label="Send">
-          ➜
-        </button>
+    <>
+      {voice.note && (
+        <div className="speechNote" role="status">
+          {voice.note}
+        </div>
       )}
-    </form>
+      <form
+        className="prompt"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <select
+          className="micLang"
+          aria-label="Microphone language"
+          title={"Mic · " + locales[voice.locale]}
+          value={voice.locale}
+          disabled={listen || busy}
+          onChange={(e) => voice.choose(e.target.value)}
+        >
+          {Object.entries(locales).map(([code, label]) => (
+            <option value={code} key={code}>
+              {code.slice(0, 2).toUpperCase()} · {label}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="Ask Genie"
+          readOnly={listen}
+          placeholder={
+            listen ? "Listening…" : "Ask Genie about food or the world…"
+          }
+          value={text}
+          onChange={(e) => T(e.target.value)}
+        />
+        <button
+          type="button"
+          aria-label={listen ? "Stop listening" : "Voice input"}
+          aria-pressed={listen}
+          disabled={busy}
+          className="mic"
+          onClick={voice.mic}
+        >
+          {listen ? "■" : mic}
+        </button>
+        {text && (
+          <button disabled={busy || listen} aria-label="Send">
+            ➜
+          </button>
+        )}
+      </form>
+    </>
   );
   const awaiting = !!chat.at(-1)?.preview && !busy;
   const cart = (
@@ -1389,17 +1366,11 @@ function App() {
               </div>
               <button
                 className="light"
-                aria-pressed={voice}
-                onClick={() => {
-                  if (!window.speechSynthesis) {
-                    E("Voice playback unavailable in this browser.");
-                    return;
-                  }
-                  if (voice) window.speechSynthesis.cancel();
-                  V(!voice);
-                }}
+                aria-pressed={voice.auto}
+                onClick={voice.toggle}
+                title="Read new replies aloud"
               >
-                Voice {voice ? "on" : "off"}
+                Voice {voice.auto ? "on" : "off"}
               </button>
             </div>
             <Planner budget={p.budget} busy={busy} send={send} />
@@ -1481,6 +1452,20 @@ function App() {
                         ))}
                     </h3>
                   </div>
+                  {x.text && (!busy || i < chat.length - 1) && (
+                    <button
+                      className="readReply"
+                      disabled={listen}
+                      aria-pressed={voice.playing === i}
+                      onClick={() =>
+                        voice.playing === i
+                          ? voice.stop()
+                          : voice.play(x.text, i)
+                      }
+                    >
+                      {voice.playing === i ? "■ Stop" : "▷ Listen"}
+                    </button>
+                  )}
                   {x.taste_reason && x.choices?.length > 0 && (
                     <p className="tasteWhy">♥ {x.taste_reason}</p>
                   )}

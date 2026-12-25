@@ -32,7 +32,7 @@ def language(text):
         return "Gujarati"
     if text == "vanakkam":
         return "Tamil"
-    if re.search("मला|पाहिजे|आहे|दाखव|मराठी", text):
+    if re.search("मला|पाहिजे|आहे|दाखव|मराठी|पहिला|दुसरा|तिसरा|होय|कार्ट दाखवा", text):
         return "Marathi"
     for name, pattern in SCRIPTS.items():
         if re.search(pattern, text):
@@ -45,6 +45,109 @@ def language(text):
     return "English"
 
 
+# Exact, user-submitted commands only. No fuzzy matching for approvals.
+VOICE_COMMANDS = {
+    "yes": ("हाँ", "हां", "हाँ कर दो", "होय", "હા", "ஆம்", "అవును", "ಹೌದು", "হ্যাঁ"),
+    "no": ("नहीं", "नही", "नाही", "ના", "இல்லை", "కాదు", "ಇಲ್ಲ", "না"),
+    "first": (
+        "पहला",
+        "पहला वाला",
+        "पहली वाली",
+        "पहिला",
+        "પહેલું",
+        "முதல்",
+        "మొదటిది",
+        "ಮೊದಲನೆಯದು",
+        "প্রথম",
+    ),
+    "second": (
+        "दूसरा",
+        "दूसरा वाला",
+        "दूसरी वाली",
+        "दुसरा",
+        "બીજું",
+        "இரண்டாவது",
+        "రెండోది",
+        "ಎರಡನೆಯದು",
+        "দ্বিতীয়",
+    ),
+    "third": (
+        "तीसरा",
+        "तीसरा वाला",
+        "तिसरा",
+        "ત્રીજું",
+        "மூன்றாவது",
+        "మూడోది",
+        "ಮೂರನೆಯದು",
+        "তৃতীয়",
+    ),
+    "make it two": (
+        "दो कर दो",
+        "दो कर देना",
+        "दो प्लेट कर दो",
+        "दोन करा",
+        "બે કરો",
+        "இரண்டு வேண்டும்",
+        "రెండు కావాలి",
+        "ಎರಡು ಬೇಕು",
+        "দুটো করে দাও",
+    ),
+    "review": (
+        "कार्ट दिखाओ",
+        "ऑर्डर दिखाओ",
+        "कार्ट दाखवा",
+        "કાર્ટ બતાવો",
+        "கார்ட்டைக் காட்டு",
+        "కార్ట్ చూపించు",
+        "ಕಾರ್ಟ್ ತೋರಿಸಿ",
+        "কার্ট দেখাও",
+    ),
+}
+COMMANDS = {
+    phrase: key for key, phrases in VOICE_COMMANDS.items() for phrase in phrases
+}
+REVIEWS = {
+    "Hindi": "करीब {eta} मिनट। ऑर्डर करूँ? पुष्टि के लिए हाँ भेजें।",
+    "Marathi": "अंदाजे {eta} मिनिटे. ऑर्डर करू का? होय पाठवा.",
+    "Gujarati": "આશરે {eta} મિનિટ. ઓર્ડર કરવો છે? હા મોકલો.",
+    "Tamil": "சுமார் {eta} நிமிடங்கள். ஆர்டர் செய்யலாமா? ஆம் என அனுப்பவும்.",
+    "Telugu": "సుమారు {eta} నిమిషాలు. ఆర్డర్ చేయాలా? అవును అని పంపండి.",
+    "Kannada": "ಸುಮಾರು {eta} ನಿಮಿಷಗಳು. ಆರ್ಡರ್ ಮಾಡಬೇಕೇ? ಹೌದು ಎಂದು ಕಳುಹಿಸಿ.",
+    "Bengali": "প্রায় {eta} মিনিট। অর্ডার করব? হ্যাঁ পাঠান।",
+}
+
+
+def spoken_request(raw):
+    cleaned = raw.strip(" ।॥")
+    if cleaned in COMMANDS:
+        return COMMANDS[cleaned]
+    cleaned = "".join(str(int(ch)) if ch.isdecimal() else ch for ch in cleaned)
+    hundreds = {
+        "एक": 1,
+        "दो": 2,
+        "तीन": 3,
+        "चार": 4,
+        "पाँच": 5,
+        "पांच": 5,
+        "छह": 6,
+        "सात": 7,
+        "आठ": 8,
+        "नौ": 9,
+    }
+    cleaned = re.sub(
+        r"(?<!\w)(" + "|".join(hundreds) + r")\s*सौ(?=\s|$)",
+        lambda m: str(hundreds[m[1]] * 100),
+        cleaned,
+    )
+    cleaned = re.sub(
+        r"(\d+)\s*(?:रुपये|रुपए|रुपयों|રૂપિયા|ரூபாய்|రూపాయలు|ರೂಪಾಯಿ|টাকা)", r"₹\1 ", cleaned
+    )
+    cleaned = re.sub(
+        r"(\d+)\s*(?:मिनट|मिनिटे|મિનિટ|நிமிடங்கள்|నిమిషాలు|ನಿಮಿಷಗಳು|মিনিট)", r"\1 min ", cleaned
+    )
+    return cleaned
+
+
 def normalize_food(t):
     # Replacements only describe searches. Never infer an approval from a translation.
     for pattern, word in [
@@ -54,7 +157,8 @@ def normalize_food(t):
             "biryani",
         ),
         (r"\b(?:dosha|dosaa)\b|डोसा|ઢોસા|தோசை|దోసె|ದೋಸೆ|দোসা", "dosa"),
-        ("मूंगफली के बिना|बिना मूंगफली|मूंगफली नहीं", "without peanut"),
+        ("मूंगफली के बिना|बिना मूंगफली के|मूंगफली मत डालना", "without peanut"),
+        ("बिना मूंगफली|मूंगफली नहीं", "without peanut"),
         ("शाकाहारी|શાકાહારી|சைவம்|శాకాహారం|ಸಸ್ಯಾಹಾರಿ|নিরামিষ", "vegetarian"),
         ("जैन|જૈન", "jain"),
         ("कम तीखा|कमी तिखट", "less spicy"),

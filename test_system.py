@@ -19,6 +19,44 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_spoken_budget_and_exclusion(self):
+        self.fresh(budget=600)
+        result = self.chat("मुझे तीन सौ रुपये के अंदर पनीर चाहिए बिना मूंगफली के")
+        self.assertEqual(result["constraints"]["budget"], 300)
+        self.assertIn("peanut", result["constraints"]["exclude"])
+        for d in result["choices"]:
+            self.assertNotIn("peanut", d["allergens"])
+            self.assertLessEqual(d["price"], 300)
+        self.assertEqual(
+            self.chat("ગુજરાતી પનીર ૩૦૦ રૂપિયા")["constraints"]["budget"], 300
+        )
+
+    def test_spoken_approval(self):
+        self.fresh(budget=1200)
+        self.assertTrue(self.chat("हाँ")["clarify"])
+        self.chat("मुझे पनीर चाहिए")
+        self.assertIn("पुष्टि", self.chat("पहला वाला।")["text"])
+        self.assertTrue(self.chat("हाँ?")["clarify"])
+        self.assertEqual(self.chat("दो कर दो")["preview"]["items"][0]["quantity"], 2)
+        self.chat("नहीं")
+        self.assertTrue(self.chat("हाँ")["clarify"])
+        self.assertIn("preview", self.chat("कार्ट दिखाओ"))
+        self.assertIn("order_id", self.chat("हाँ।")["order"])
+
+    def test_regional_spoken_selections(self):
+        import conversation
+
+        for index, phrase in enumerate(conversation.VOICE_COMMANDS["first"]):
+            self.fresh()
+            self.chat("paneer")
+            result = self.chat(phrase)
+            self.assertIn("preview", result)
+            self.assertNotIn("order", result)
+            self.assertNotIn("order", self.chat("no"))
+        for phrase in conversation.VOICE_COMMANDS["yes"]:
+            self.assertTrue(self.chat(phrase)["clarify"])
+            self.assertNotEqual(conversation.spoken_request(phrase + " no"), "yes")
+
     def taste(self, **data):
         r = (
             self.c.post("/api/taste", json=data, headers=self.h)

@@ -1880,3 +1880,19 @@ aside {
 .dish button.pinTaste[aria-pressed="true"], .dish button.pinTaste:hover { background: var(--pink); }
 .memoryPanel .row { padding: 6px 0; border-bottom: 1px dashed #510e3240; }
 .tasteWhy { display: inline-block; padding: 7px 14px; background: var(--pink); border-radius: 20px; font-size: 14px; }
+.prompt select.micLang {
+  flex: 0 0 57px;
+  width: 57px;
+  padding: 9px 3px 9px 7px;
+  font: 600 14px DM, sans-serif;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--pink);
+  cursor: pointer;
+}
+.prompt .micLang option { background: var(--milk); }
+.prompt:has(.micLang) { padding-left: 10px; }
+.speechNote { font-size: 14px; line-height: 1.4; padding: 6px 10px; color: var(--ink); background: var(--milk); border-radius: 12px; }
+.turn .readReply { display:block; background:transparent; color:var(--ink); font-size:14px; padding:6px 12px; margin: 5px 0; border:1px solid currentColor; }
+.turn .readReply[aria-pressed="true"] { background: var(--green); }
