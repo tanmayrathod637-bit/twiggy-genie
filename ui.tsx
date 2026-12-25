@@ -1862,7 +1862,6 @@ function App() {
             >
               Copy private token
             </button>
-            <p>Genie · {h.agent}</p>
           </div>
         </main>
       )}

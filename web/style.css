@@ -1154,6 +1154,10 @@ aside {
   scroll-snap-type: x proximity;
 }
 .explorer .scroll button {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
   border: 0;
   background: #ffe3a9;
