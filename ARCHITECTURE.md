@@ -130,3 +130,14 @@ conversation.py maps exact regional commands, local digits and common Hindi budg
 The immutable catalogue is grouped by city at startup. Each search computes travel time once per eligible restaurant for the current delivery coordinates. Prep time remains specific to each dish. No personalized result is shared between accounts. A regression compares every open-city result with the independent per-item ETA calculation at default and custom coordinates.
 
 Explicit MCP exclusions are normalized and checked against the tracked set. A generic nut exclusion covers peanut and tree nut. Unsupported structured exclusions return an error. Chat recognizes a limited vocabulary and cannot establish kitchen safety or cross-contact. Diet and allergens belong in the profile. Validation errors omit the raw input. Tool events and text fragments are streamed separately. The provider response is assembled before text chunks are emitted.
+
+## Design trade-offs
+
+| Decision | Benefit | Cost or boundary |
+|---|---|---|
+| Web agent calls the FastMCP registry in process | The web app and remote clients share validators without an HTTP round trip inside the service. | Local tests alone cannot verify the remote transport. The SDK suite connects over HTTP. |
+| In-memory catalogue plus SQL user state | City indexes and per-search travel times keep reads inexpensive. | Catalogue changes require source refresh and worker restart. Live stock is outside the simulator. |
+| One cart and one active preview per account | A transaction can invalidate older approvals and serialize concurrent checkout. | Two tabs share state. After an edit the user must review again. |
+| Deterministic rules with optional LLM hints | Core ordering works during provider outages and numeric limits stay under server control. | Unfamiliar language may need clarification. General conversation depends on the model quota. |
+| Time-derived order status and SSE | Simulated tracking needs no queue worker. | It models elapsed time only. Clients must reconnect and real courier telemetry is unavailable. |
+| Local taste vectors | Ranking needs no external embedding service or purchase-history upload. | Similarity is limited to known dish names and curated features. |

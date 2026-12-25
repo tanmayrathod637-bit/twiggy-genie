@@ -9,7 +9,6 @@ Twiggy Genie lets a customer search a menu, change a cart and approve a **simula
 | Try voice, group ordering, taste memory or the budget planner | [User guide](GUIDE.md) |
 | Get a bearer token and connect an assistant | [API and MCP reference](API.md) |
 | Inspect request flow, storage and authorization | [Architecture](ARCHITECTURE.md) |
-| Rehearse the demo and discuss failures | [20-minute walkthrough](WALKTHROUGH.md) |
 | Check the evidence | [Test instructions](#reproduce-checks) · [40 sample results](results.json) |
 
 ## Try a two-minute demo
@@ -19,6 +18,25 @@ Twiggy Genie lets a customer search a menu, change a cart and approve a **simula
 3. Say “first” to select a dish. Review the price and ETA. The cart is still editable.
 4. Say “no” to decline without emptying the cart. Say “review” to request a fresh preview. Only send “yes” if you want to simulate checkout.
 5. Check **Orders** for tracking. A new simulated order can be cancelled during its first two states.
+
+## Test logins and evaluator access
+
+- **Browser demo** — Open the [live app](https://twiggy-genie-phi-livid.vercel.app) in a private window. A fresh guest session starts automatically. No shared email or password is required.
+- **Account flow** — Open the profile icon, enter a unique test email and a password of 8–128 characters, then select **Sign up**. Log out and use the same credentials with **Log in**. Do not reuse a personal password.
+- **MCP evaluation** — Use [the token request](#integration) to create a fresh account for each scenario. Keep the same bearer for all calls in that scenario. To access the browser account instead, use **Profile → Copy private token**. Keep the value private.
+
+## Feature status
+
+| Requirement | Status | Scope and limits |
+|---|---|---|
+| M1 Auth and profile | Implemented | Signup, login, browser sessions, per-user cart, orders and profile |
+| M2 Commerce | Implemented | Six-city catalogue, ETA and simulated status changes. No payments or dispatch. |
+| M3 MCP | Implemented | 8 required tools plus 3 extensions. The remote client must collect human consent. |
+| M4 Genie | Implemented with limits | Multi-turn changes, clarification and review. Ambiguous speech and model interpretation can vary. |
+| M5 Guardrails | Implemented with limits | Seven tracked allergens, dietary checks, budget enforcement and second approval above ₹2,000. No kitchen verification. |
+| M6 Evals | Reproducible | 35 of 40 original samples passed. The five failures are explained below. |
+| G1–G3 | Implemented | Tool trace and streamed text fragments, preference memory and SSE tracking. Model text is chunked after generation. |
+| Bonuses | Available with device or service dependencies | Voice, Hinglish, group rooms and suggestions by time or weather. Typing remains available without speech support. |
 
 ## Requirement map
 
@@ -52,6 +70,8 @@ On Windows PowerShell, replace the activation command with `.\.venv\Scripts\Acti
 SQLite runs locally. No keys needed. Set environment variables in the server environment, or pass --env-file .env to uvicorn with python-dotenv installed. Never commit secrets. The web app opens a guest session with an HttpOnly cookie. The eval endpoint still returns a standalone bearer token. Open the top-right initial for profile, city, optional coordinates, signup and MCP token. Try “Spicy veg under ₹300 in 30 minutes”, “first”, “make it two”, “less spicy”, “review”, then “yes” or “no”. Try the Group link in a separate browser profile. Members share snapshots of their bags.
 
 ### Configuration
+
+The tracked [`.env.example`](.env.example) lists the settings. For a local environment file, copy it with `cp .env.example .env` or `Copy-Item .env.example .env` on PowerShell. Install `python-dotenv` and run `python -m uvicorn app:app --env-file .env --port 8000` instead of the plain startup command. Keep real values in the ignored local file or server environment. The default SQLite demo needs no credentials.
 
 | Server variable | Purpose |
 |---|---|
@@ -123,6 +143,18 @@ The application now indexes dishes by city, reuses travel time within each searc
 
 A standard ASGI host can run the Dockerfile or the same build and uvicorn commands with --host 0.0.0.0 and the host's PORT. Use a fresh persistent PostgreSQL database and set DATABASE_URL, ALLOWED_HOSTS to the exact deployment hostnames without scheme, and optionally GROQ_API_KEY and GROQ_MODEL. Start one instance for initial seed. Put rate limits and HTTPS at the edge. Verify /api/health and a read-only MCP search on the live host. Run checkout suites on disposable test data. For serverless hosts verify lifespan, static asset inclusion, streaming and database pooling first. The hosted PostgreSQL deployment passed the SDK smoke test and a separate simulated chat checkout. The full sample run above was measured locally.
 
+## AI usage log
+
+This retrospective log covers development work on 24–25 December 2026. It summarizes the tasks and how outputs were checked. It is separate from the runtime cost measurements.
+
+| Tool | Work assisted | Verification or limitation |
+|---|---|---|
+| ChatGPT and Codex | Planned the architecture, implemented and revised the Python commerce service, MCP tools and React UI | Used the Python SDK, backend regression tests and a browser checkout test |
+| ChatGPT and Codex | Developed intent parsing, multilingual UI, taste ranking and confirmation handling | Exercised sample requests, simulated speech events, stale approvals and the high-value flow |
+| AI image generation | Produced food and mascot illustrations for the interface | Artwork is illustrative. Item IDs, prices and dietary attributes come from the supplied catalogue. |
+| ChatGPT and Codex | Wrote evaluation scripts, reviewed failures, optimized search and prepared documentation | Retained the five original misses in the published results. Recorded separate fallback and MCP checks. |
+| Groq, default model `openai/gpt-oss-120b` | Optional runtime interpretation and conversational answers | The backend validates commerce actions. Local sample measurements ran without Groq. |
+
 ## Credits and scope
 
-Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations are generated, not catalogue photos. Open-Meteo weather at https://open-meteo.com/ when available. Font licenses included. See ARCHITECTURE.md for security boundaries, partial features and simulator assumptions. WALKTHROUGH.md is a practice guide.
+Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations are generated, not catalogue photos. Open-Meteo weather at https://open-meteo.com/ when available. Font licenses included. See ARCHITECTURE.md for security boundaries, partial features and simulator assumptions.
