@@ -1,4 +1,63 @@
-# Twiggy Genie
+# Twiggy Genie architecture
+
+[Overview](README.md) · [Tool contract](API.md) · [User guide](GUIDE.md)
+
+## How an order reaches the database
+
+```mermaid
+flowchart TD
+    UI["React web app"] -->|Chat| A["FastAPI dialogue policy"]
+    UI -->|Cart and menu| H["Authenticated JSON routes"]
+    Client["External MCP client"] -->|Bearer token| M["Streamable HTTP /mcp"]
+    A -->|Optional interpretation| G["Groq"]
+    A -->|Read-only lookup| W["Wikipedia, weather, news"]
+    A -->|In-process tool call| Registry["FastMCP tools"]
+    H --> Registry
+    M --> Registry
+    Registry --> C["Commerce validation"]
+    C --> D["In-memory catalogue"]
+    C --> DB["PostgreSQL or SQLite"]
+    DB -->|Order snapshots| S["Status simulator and SSE"]
+    S --> UI
+```
+
+The deployment runs the browser assets, API, agent and MCP transport in the same FastAPI project. This keeps one tool implementation for web and remote callers. The browser never needs a model API key. External clients bring their own dialogue policy.
+
+## Checkout state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Cart
+    Cart --> Review: preview_order
+    Review --> Cart: edit or expiry
+    Review --> Placed: approved and total at most INR 2000
+    Review --> SecondReview: approved and total above INR 2000
+    SecondReview --> Cart: edit or expiry
+    SecondReview --> Placed: new ID approved
+    Placed --> Accepted
+    Accepted --> Preparing
+    Preparing --> OutForDelivery
+    OutForDelivery --> Delivered
+    Placed --> Cancelled
+    Accepted --> Cancelled
+```
+
+Preview and second review are temporary account state. A durable order first exists at PLACED. The simulator derives status from timestamps. The displayed states correspond to PLACED at 0 seconds, ACCEPTED at 30, PREPARING at 60, OUT_FOR_DELIVERY at 90 and DELIVERED at 120.
+
+## Storage and ownership
+
+| Table | Owner or key | How the app uses it |
+|---|---|---|
+| users | Account ID | Profile, cart quantities by dish ID, latest preview and dialogue state |
+| tokens | Token digest → user | Browser and bearer credentials with expiry |
+| orders | Order ID → user | Receipt snapshot, creation time and optional cancellation time |
+| rooms | Room ID → host | Member contributions, names and votes |
+| taste_profiles | User ID | Favourites, spice preference and history cutoff |
+| restaurants, dishes | Dataset IDs | Seeded SQL records. Runtime searches use in-memory catalogue indexes. |
+| model_budget | Provider key | Shared model usage counters and cooldown |
+| request_windows | Hashed scope and identity | Minute buckets and request counts |
+
+The runtime catalogue comes from `data/restaurants.csv` and `data/dishes.json`. Changing SQL catalogue rows alone will not change search results. Refresh the source files, reconcile the seeded tables and restart workers together when replacing the dataset.
 
 ## Request boundaries
 
