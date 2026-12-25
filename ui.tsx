@@ -394,6 +394,8 @@ function App() {
     [page, go] = useState(location.hash ? "Group" : "Discover"),
     [bag, B] = useState<any>({ items: [], total: 0 }),
     [orders, O] = useState<any[]>([]),
+    [taste, setTaste] = useState<any>(null),
+    [savingTaste, setSavingTaste] = useState(false),
     [error, E] = useState(""),
     [text, T] = useState(""),
     [chat, C] = useState<any[]>([]),
@@ -484,6 +486,22 @@ function App() {
       active = false;
     };
   }, [page, p, lane]);
+  const tasteVersion = useRef(0);
+  async function updateTaste(data?: any) {
+    const id = ++tasteVersion.current;
+    if (data) setSavingTaste(true);
+    try {
+      const result = await api("taste", data);
+      if (id === tasteVersion.current) setTaste(result);
+    } catch (err) {
+      E(err.message);
+    } finally {
+      if (data) setSavingTaste(false);
+    }
+  }
+  useEffect(() => {
+    if (p && ["Explore", "Ask Genie", "Profile"].includes(page)) updateTaste();
+  }, [p, page]);
   async function refresh() {
     B(await tool("view_cart"));
   }
@@ -631,6 +649,7 @@ function App() {
         },
         { text: t, plan_id: planId },
       );
+      if (message.taste_changed || message.order) await updateTaste();
       if (voice && window.speechSynthesis) {
         let a = new SpeechSynthesisUtterance(message.text);
         a.lang = "en-IN";
@@ -907,6 +926,8 @@ function App() {
     );
   }
   function dish(i: any, click: () => void, title: string, n = 1, turn?: any) {
+    const family = i.name.split(" (")[0];
+    const saved = taste?.favourites.includes(family);
     return (
       <div className="dish" onPointerMove={tilt} key={i.id}>
         <Plate name={i.name} />
@@ -926,6 +947,23 @@ function App() {
         <button onClick={click} disabled={busy}>
           {title}
         </button>
+        {taste && (
+          <button
+            type="button"
+            className="pinTaste"
+            aria-label={
+              (saved ? "Remove favourite " : "Save favourite ") + family
+            }
+            aria-pressed={saved}
+            title={saved ? "Remove favourite" : "Save favourite"}
+            disabled={savingTaste || busy}
+            onClick={() =>
+              updateTaste({ action: saved ? "remove" : "save", name: family })
+            }
+          >
+            {saved ? "♥" : "♡"}
+          </button>
+        )}
       </div>
     );
   }
@@ -1381,6 +1419,8 @@ function App() {
                     "Spicy veg under ₹300",
                     "Jain lunch",
                     "My usual",
+                    "For me",
+                    "Dosa jaisa kuch",
                     "Search web masala dosa",
                     "Aaj ka mausam?",
                   ].map((t) => (
@@ -1441,6 +1481,9 @@ function App() {
                         ))}
                     </h3>
                   </div>
+                  {x.taste_reason && x.choices?.length > 0 && (
+                    <p className="tasteWhy">♥ {x.taste_reason}</p>
+                  )}
                   {x.sources?.length > 0 && (
                     <div className="webSources">
                       <strong>
@@ -1702,6 +1745,83 @@ function App() {
             </p>
             <button>Save profile</button>
           </form>
+          {taste && (
+            <section className="panel memoryPanel">
+              <h2>
+                Taste <i>memory</i>
+              </h2>
+              <p>
+                Tap ♡ on a dish to save it. Ask “For me” to find favourites and
+                similar meals.
+              </p>
+              <div className="chips">
+                {taste.favourites.map((name: string) => (
+                  <button
+                    key={name}
+                    disabled={savingTaste}
+                    aria-label={"Remove favourite " + name}
+                    onClick={() => updateTaste({ action: "remove", name })}
+                  >
+                    {name} ×
+                  </button>
+                ))}
+              </div>
+              <label>
+                Preferred spice
+                <select
+                  value={taste.spice}
+                  disabled={savingTaste}
+                  onChange={(e) =>
+                    updateTaste({ action: "spice", spice: e.target.value })
+                  }
+                >
+                  <option value="any">No preference</option>
+                  <option value="mild">Mild</option>
+                  <option value="medium">Medium</option>
+                  <option value="hot">Hot</option>
+                </select>
+              </label>
+              <p>Recent picks</p>
+              {Object.keys(taste.recent).length ? (
+                Object.entries(taste.recent).map(([dish, n]) => (
+                  <div className="row" key={dish}>
+                    <span>{dish}</span>
+                    <b>× {String(n)}</b>
+                  </div>
+                ))
+              ) : (
+                <small>No recent picks yet.</small>
+              )}
+              <p>
+                <button
+                  disabled={savingTaste || busy}
+                  onClick={() => send("For me")}
+                >
+                  Find my picks
+                </button>
+              </p>
+              <small>
+                Clearing resets saved tastes and excludes earlier orders from
+                “For me”. Your order history and “My usual” stay available.
+              </small>
+              <p>
+                <button
+                  className="light"
+                  disabled={savingTaste}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Clear favourites, spice preference and past signals for For me?",
+                      )
+                    )
+                      updateTaste({ action: "clear" });
+                  }}
+                >
+                  Clear taste memory
+                </button>
+              </p>
+            </section>
+          )}
           <div className="panel">
             <h2>{p.email ? "Account" : "Guest"}</h2>
             {p.email ? (

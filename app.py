@@ -262,6 +262,18 @@ def logout(req: Request, response: Response):
     return {"ok": True}
 
 
+@app.get("/api/taste")
+def read_taste():
+    with transaction() as (s,u):
+        return taste.read(s,u)
+
+
+@app.post("/api/taste")
+def edit_taste(request:taste.Change):
+    with transaction() as (s,u):
+        return taste.change(s,u,request)
+
+
 @app.get("/api/profile")
 def profile():
     with transaction() as (s, u):

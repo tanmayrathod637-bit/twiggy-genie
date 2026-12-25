@@ -1,3 +1,4 @@
+import taste
 from commerce import *
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -124,10 +125,12 @@ def search_restaurants(
     crunchy: bool = False,
     cheapest_first: bool = False,
     meal_style: MealStyle | None = None,
+    personalized: bool = False,
+    similar_to: Annotated[str, Field(max_length=60)] = "",
     limit: Annotated[int, Field(ge=1, le=100)] = 20,
 ) -> Result:
-    """Search open restaurants and eligible dishes in the user's delivery city. Prices INR, ETA minutes. Crunchy and meal_style use dish names, without verified nutrition or portion data."""
-    with transaction() as (_, u):
+    """Search open restaurants and eligible dishes in the user's delivery city. Prices INR, ETA minutes. Use personalized for taste memory or similar_to for related dishes excluding the named dish. Crunchy and meal_style use dish names, without verified nutrition or portion data."""
+    with transaction() as (s, u):
         require(
             not city or city.lower() == u.profile["city"].lower(),
             "Change delivery city in profile",
@@ -159,10 +162,14 @@ def search_restaurants(
                     for word in MEAL_STYLES[meal_style]
                 )
             ]
+        reason = None
+        if personalized or similar_to:
+            found, reason = taste.ranked(s, u, found, personalized, similar_to)
         if cheapest_first:
             found.sort(key=lambda i: i["price"])
         ids = list(dict.fromkeys(i["restaurant_id"] for i in found))
         return output(
+            message=reason,
             items=found[:limit],
             count=len(found),
             restaurants=[

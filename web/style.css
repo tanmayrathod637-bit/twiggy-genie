@@ -1862,3 +1862,21 @@ aside {
 .webSources strong { font-size: 13px; letter-spacing: .04em; }
 .webSources a { color: var(--ink); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .webSources a:hover { text-decoration-thickness: 2px; }
+.dish button.pinTaste {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--milk);
+  color: var(--ink);
+  font: 24px/1 sans-serif;
+}
+.dish button.pinTaste[aria-pressed="true"], .dish button.pinTaste:hover { background: var(--pink); }
+.memoryPanel .row { padding: 6px 0; border-bottom: 1px dashed #510e3240; }
+.tasteWhy { display: inline-block; padding: 7px 14px; background: var(--pink); border-radius: 20px; font-size: 14px; }

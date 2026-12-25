@@ -583,6 +583,46 @@ async def respond(t, call, meta, plan_id=None):
             text=reply, sources=[dict(title=r["title"], url=r["url"]) for r in rows]
         )
 
+    # Only explicit requests can write a bounded, structured preference.
+    remember = re.fullmatch(
+        r"(?:remember (?:that )?(?:i (?:love|like|prefer) )?|yaad rakho (?:mujhe )?)(.+?)(?: pasand hai)?",
+        t,
+    )
+    if remember and not is_question:
+        interrupt_preview()
+        value = remember[1].strip()
+        topic = next((n for n in taste.TOPICS if n.lower() == value), None)
+        spice = {
+            "mild": "mild",
+            "less spicy": "mild",
+            "kam teekha": "mild",
+            "medium": "medium",
+            "spicy": "hot",
+            "teekha": "hot",
+            "hot": "hot",
+        }.get(value.removesuffix(" food"))
+        if not topic and not spice:
+            return dict(
+                text="I can save a menu favourite or spice preference. Set allergies and diet in Profile. Which dish do you like?",
+                clarify=True,
+            )
+        change = (
+            taste.Change(action="save", name=topic)
+            if topic
+            else taste.Change(action="spice", spice=spice)
+        )
+        with transaction() as (s, u):
+            taste.change(s, u, change)
+        label = topic or spice + " spice"
+        return dict(
+            text=say(
+                f"Saved {label} in Taste memory. Try ‘For me’.",
+                f"{label} yaad rakhunga. ‘For me’ try karo.",
+            ),
+            taste_changed=True,
+            intent="remember",
+        )
+
     route = question_route(t)
     if route == "cancel_help" or (
         is_question and re.search(r"\b(cancel(?: my)? order|order cancel)\b", t)
@@ -1109,10 +1149,23 @@ async def respond(t, call, meta, plan_id=None):
                 "That restaurant is not listed in your city. Try another?", clarify=True
             )
     args = {**craving(t), **parse(t)}
-    if re.search(r"\b(snacks?|nashta|namkeen)\b", t) and not args.get("query"):
-        args["cuisine"] = "Street Food"
     if "thali" in t:
         args["query"] = "thali"
+    if not (old or familiar or restaurant):
+        if re.search(
+            r"\b(for me|mere liye|meri pasand|my taste|my favourites?|my favorites?|my preferences|personalized|surprise me)\b",
+            t,
+        ) and not re.search(r"\b(?:not for me|ignore my preferences)\b", t):
+            args["personalized"] = True
+        if args.get("query") and re.search(
+            r"\b(similar to|something like|alternatives? to|jais[ai]|jes[ai]|ki tarah)\b",
+            t,
+        ):
+            anchor = args["query"]
+            if any(anchor in n.lower() for n in taste.NAMES):
+                args["similar_to"] = args.pop("query")
+    if re.search(r"\b(snacks?|nashta|namkeen)\b", t) and not args.get("query"):
+        args["cuisine"] = "Street Food"
     if restaurant:
         args["query"] = name
     if "meetha" in t:
@@ -1141,6 +1194,8 @@ async def respond(t, call, meta, plan_id=None):
         and not restaurant
         and not (
             args.get("query")
+            or args.get("similar_to")
+            or args.get("personalized")
             or args.get("cuisine")
             or re.search(r"\b(new search|start fresh|naya search)\b", t)
         )
@@ -1167,9 +1222,16 @@ async def respond(t, call, meta, plan_id=None):
             t,
         )
     )
-    if not (restaurant or familiar or old or corrected or more or stated) and (
-        not args or complex_request
-    ):
+    if not (
+        restaurant
+        or familiar
+        or old
+        or corrected
+        or more
+        or stated
+        or args.get("similar_to")
+        or args.get("personalized")
+    ) and (not args or complex_request):
         summary = {
             k: v
             for k, v in prior.items()
@@ -1272,6 +1334,8 @@ async def respond(t, call, meta, plan_id=None):
         in (
             "query",
             "cuisine",
+            "personalized",
+            "similar_to",
             "meal_style",
             "cheapest_first",
             "crunchy",
@@ -1312,14 +1376,19 @@ async def respond(t, call, meta, plan_id=None):
     args.update(limit=100, max_price=remaining // n)
 
     async def options_for(search):
-        items = (await call("search_restaurants", **search))["items"]
+        result = await call("search_restaurants", **search)
+        if result.get("message"):
+            meta["taste_reason"] = result["message"]
+        items = result["items"]
         items = [i for i in items if not old or i["id"] != old["id"]]
         if previous_ids:
             unseen = [i for i in items if i["id"] not in previous_ids]
             if unseen or more:
                 items = unseen
         if (
-            search.get("meal_style")
+            search.get("personalized")
+            or search.get("similar_to")
+            or search.get("meal_style")
             or search.get("crunchy")
             or search.get("cheapest_first")
         ):
@@ -1499,6 +1568,40 @@ async def respond(t, call, meta, plan_id=None):
             "No recent favourite fits these limits. Try something else?", clarify=True
         )
     matches = await options_for(args)
+    # Taste is optional. A direct request always wins over inferred preferences.
+    if not matches and args.get("personalized") and not args.get("similar_to"):
+        if any(
+            k in args
+            for k in (
+                "query",
+                "cuisine",
+                "meal_style",
+                "crunchy",
+                "min_spice",
+                "max_spice",
+                "cheapest_first",
+            )
+        ):
+            args.pop("personalized")
+            meta.pop("taste_reason", None)
+            matches = await options_for(args)
+        elif meta.get("taste_reason") == "empty":
+            meta.pop("taste_reason")
+            return answer(
+                say(
+                    "I don’t have taste preferences yet. Which dish should I remember? Try ‘remember I like dosa’.",
+                    "Abhi koi pasand save nahi hai. Kya yaad rakhun? ‘Yaad rakho mujhe dosa pasand hai’ try karo.",
+                ),
+                clarify=True,
+            )
+    if not matches and (args.get("similar_to") or args.get("personalized")):
+        return answer(
+            say(
+                "No related dishes fit your current limits. Which other dish should I try?",
+                "In limits mein similar dish nahi mili. Aur kya dekhun?",
+            ),
+            clarify=True,
+        )
     if not matches:
         context["misses"] = failures + 1
         context["ask_budget"] = cap < p["budget"]
@@ -1614,15 +1717,15 @@ async def respond(t, call, meta, plan_id=None):
         or "slightly spicy" in t
     ):
         first = matches[0]
-        taste = []
+        taste_words = []
         if args.get("crunchy"):
-            taste.append(say("usually crunchy", "kurkura"))
+            taste_words.append(say("usually crunchy", "kurkura"))
         if (args.get("min_spice"), args.get("max_spice")) == (2, 3):
-            taste.append(say("lightly spiced", "thoda teekha"))
+            taste_words.append(say("lightly spiced", "thoda teekha"))
         price = first["price"] * n
         if args.get("min_spice", 0) >= 4:
-            taste.append(say("spicy", "teekha"))
-        lead = say(" and ", " aur ").join(taste).capitalize()
+            taste_words.append(say("spicy", "teekha"))
+        lead = say(" and ", " aur ").join(taste_words).capitalize()
         line = f"{first['name']} · ₹{price}"
         if args.get("cheapest_first"):
             line = say(

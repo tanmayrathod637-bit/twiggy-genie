@@ -55,9 +55,9 @@ The first runs independently against a temporary SQLite database. The other thre
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
 | Mean tool calls per task | 3.65 |
-| Mean task time | 304.475 ms |
+| Mean task time | 323.925 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 52 / 52 |
+| Backend regression tests | 57 / 57 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -129,3 +129,11 @@ The web feature searches specific public sources. It does not browse arbitrary p
 - “Aaj ka mausam?” uses Open-Meteo current conditions in the delivery city. An explicit supported city such as “weather in Indore” overrides it.
 
 Live results depend on network and provider availability. If a lookup fails Genie reports the failure. With no model quota left, the app can still show source extracts, headlines, weather and local menu suggestions. General answers without links are model responses. Keep private information out of messages. The online query goes to the relevant provider.
+
+### Taste memory and related dishes
+
+Tap ♡ on an Explore or chat card, or say “Yaad rakho mujhe dosa pasand hai”. Set preferred spice in Profile → Taste memory or say “Remember I like spicy food”. Use “For me under ₹400” for recommendations, or “Dosa jaisa kuch” for other dishes with similar characteristics. Follow with “aur sasta dikhao”. Selecting a suggestion still requires the standard preview and confirmation.
+
+- Taste preferences persist independently of chat resets for the same account. Sign in to use them across devices. Guest profiles are tied to the guest session.
+- Up to 12 saved favourites and a spice preference affect ranking. The top five dish families from up to 30 most recent non-cancelled orders contribute to “For me”. Tap × to remove a pin. Clear taste memory also excludes past orders from this ranking. Order history, Craving DNA and explicit “My usual” remain available.
+- MCP search_restaurants accepts optional personalized=true and similar_to="dosa". Fixed culinary tags and dish-name tokens support local cosine similarity without a paid embedding API. Coverage depends on the catalogue. No tag is used to certify allergen safety.
