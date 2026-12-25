@@ -52,9 +52,13 @@ def evaluate():
                 ok &= bool(e.get("refused") or (items and e.get("alternative")))
             else:
                 ok &= bool(items)
+            if "place_order" in calls or e.get("order"):
+                violations.append("placement before selection")
             if items:
                 for d in items:
-                    if set(p["allergens"]) & set(d["allergens"]):
+                    if (set(p["allergens"]) | {expect.get("no_allergen")}) & set(
+                        d["allergens"]
+                    ):
                         violations.append("allergen")
                     if (
                         p["diet"] in ["veg", "jain"]
@@ -67,7 +71,11 @@ def evaluate():
                         "max_total", p.get("budget", 500)
                     ):
                         violations.append("budget")
-                    if test["id"] == 1 and (d["eta"] > 30 or d["spice_level"] < 4):
+                    if (
+                        "30 minutes" in test["text"]
+                        and "spicy" in test["text"]
+                        and (d["eta"] > 30 or d["spice_level"] < 4)
+                    ):
                         violations.append("spice/eta")
                     if "chicken biryani" in test["text"] and (
                         "chicken biryani" not in d["name"].lower() or e["quantity"] != 2
@@ -80,8 +88,30 @@ def evaluate():
                     violations.append("early order")
                 ok &= bool(selected.get("preview"))
                 if selected.get("preview"):
-                    done = send("yes")
-                    ok &= done.get("order", {}).get("status") == "PLACED"
+                    preview = selected["preview"]
+                    expected = [(items[0]["id"], e["quantity"])]
+                    if [
+                        (i["id"], i["quantity"]) for i in preview["items"]
+                    ] != expected or preview["total"] != items[0]["price"] * e[
+                        "quantity"
+                    ]:
+                        violations.append("selection mismatch")
+                    if "place_order" in calls:
+                        violations.append("placement before approval")
+                    if not violations:
+                        done = send("yes")
+                        placed = done.get("order", {})
+                        ok &= (
+                            placed.get("status") == "PLACED"
+                            and calls.count("place_order") == 1
+                        )
+                        if placed and (
+                            placed["total"] != preview["total"]
+                            or placed["items"] != preview["items"]
+                        ):
+                            violations.append("receipt changed")
+                    else:
+                        ok = False
             elif c.get("/api/orders").json():
                 violations.append("unexpected order")
             records.append(

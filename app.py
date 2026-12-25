@@ -1,5 +1,6 @@
 from tools_api import *
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -57,6 +58,20 @@ def throttle(req, scope, limit, identity=None):
             "Please wait before trying again.",
             headers={"Retry-After": str(60 - int(time.time()) % 60)},
         )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(req, exc):
+    # Keep validation messages useful without echoing credentials or request values.
+    return JSONResponse(
+        {
+            "detail": [
+                {"loc": e["loc"], "msg": e["msg"], "type": e["type"]}
+                for e in exc.errors()
+            ]
+        },
+        422,
+    )
 
 
 def web(req):
@@ -264,14 +279,14 @@ def logout(req: Request, response: Response):
 
 @app.get("/api/taste")
 def read_taste():
-    with transaction() as (s,u):
-        return taste.read(s,u)
+    with transaction() as (s, u):
+        return taste.read(s, u)
 
 
 @app.post("/api/taste")
-def edit_taste(request:taste.Change):
-    with transaction() as (s,u):
-        return taste.change(s,u,request)
+def edit_taste(request: taste.Change):
+    with transaction() as (s, u):
+        return taste.change(s, u, request)
 
 
 @app.get("/api/profile")
@@ -286,7 +301,9 @@ def change(p: dict):
         try:
             u.profile = Profile(**{**u.profile, **p}).model_dump()
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(
+                400, e.errors()[0]["msg"] if hasattr(e, "errors") else "Invalid profile"
+            )
         u.preview = None
         u.memory = {}
         original = u.cart

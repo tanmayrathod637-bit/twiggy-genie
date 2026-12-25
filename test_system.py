@@ -19,6 +19,53 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_cached_eta_matches_receipts(self):
+        from commerce import Profile, cities, find, eta
+
+        for city in cities:
+            for coords in ({}, {"lat": 13.1, "lng": 77.61}):
+                p = Profile(city=city, diet="nonveg", **coords).model_dump()
+                matches = find(p)
+                self.assertTrue(matches)
+                for item in matches:
+                    restaurant = restaurants[item["restaurant_id"]]
+                    self.assertEqual(restaurant["city"], city)
+                    self.assertTrue(restaurant["is_open"])
+                    self.assertEqual(item["eta"], eta(p, restaurant, item))
+
+    def test_private_validation(self):
+        response = self.c.post(
+            "/api/auth/signup", json={"email": "a@b.org", "password": "private"}
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("private", response.text)
+        self.assertNotIn("input", response.json()["detail"][0])
+
+    def test_unknown_exclusion(self):
+        self.call("search_restaurants", fail=True, exclude=["sesame"])
+        self.assertTrue(self.chat("paneer without sesame")["refused"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+
+    def test_nut_aliases(self):
+        from agent import exclusions
+
+        self.assertEqual(exclusions("no nuts"), ["peanut", "tree_nut"])
+        self.assertEqual(exclusions("without groundnuts and milk"), ["dairy", "peanut"])
+        self.assertEqual(exclusions("bina tree nuts"), ["tree_nut"])
+
+    def test_stream_preserves_text(self):
+        import json
+
+        res = self.c.post(
+            "/api/chat", json={"text": "मुझे पनीर ₹400 के अंदर चाहिए"}, headers=self.h
+        )
+        events = [json.loads(line) for line in res.text.splitlines()]
+        self.assertIn("search_restaurants", [e.get("tool") for e in events])
+        self.assertEqual(
+            "".join(e.get("delta", "") for e in events), events[-1]["text"]
+        )
+        self.assertFalse(events[-1].get("error"))
+
     def test_spoken_budget_and_exclusion(self):
         self.fresh(budget=600)
         result = self.chat("मुझे तीन सौ रुपये के अंदर पनीर चाहिए बिना मूंगफली के")

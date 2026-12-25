@@ -2,7 +2,7 @@ FROM node:24-slim AS build
 WORKDIR /src
 COPY package*.json ./
 RUN npm ci
-COPY *.tsx ./
+COPY *.tsx *.ts ./
 RUN npm run build
 FROM python:3.12-slim
 WORKDIR /app

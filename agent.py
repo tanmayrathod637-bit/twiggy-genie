@@ -141,7 +141,7 @@ def strict_limit(t, cap):
     )
 
 
-ALLERGEN = r"(?:peanuts?|tree[ _-]?nuts?|dairy|milk|soya?|gluten|shellfish|eggs?)"
+ALLERGEN = r"(?:peanuts?|groundnuts?|nuts?|tree[ _-]?nuts?|dairy|milk|soya?|gluten|shellfish|eggs?)"
 ALLERGEN_LIST = (
     ALLERGEN
     + r"(?:\s*(?:,\s*(?:and |or )?|/|&|\band\b|\bor\b|\baur\b|\bya\b)\s*"
@@ -158,9 +158,7 @@ def exclusions(text):
     ):
         for match in re.finditer(pattern, text):
             for word in re.findall(ALLERGEN, match[1]):
-                found.add(
-                    "tree_nut" if word.startswith("tree") else normalize([word])[0]
-                )
+                found.update(normalize([word]))
     return sorted(found)
 
 
@@ -623,6 +621,12 @@ async def respond(t, call, meta, plan_id=None):
             intent="remember",
         )
 
+    if re.search(
+        r"\b(?:no|without|avoid|allergic to|allergy to|bina) (?:sesame|mustard|fish|wheat|almonds?|cashews?|celery|til)\b|\b(?:fish|sesame|mustard|wheat|almond|cashew)[ -](?:free|allergy)\b",
+        t,
+    ):
+        interrupt_preview()
+        return dict(text=ALLERGY_NOTICE, refused=True)
     route = question_route(t)
     if route == "cancel_help" or (
         is_question and re.search(r"\b(cancel(?: my)? order|order cancel)\b", t)
@@ -1816,9 +1820,10 @@ async def stream(t, plan_id=None):
                 "text": "Could not process that request. Please try again.",
                 "error": True,
             }
-        for word in res["text"].split():
-            await q.put({"delta": word + " "})
-            await asyncio.sleep(0.005 if len(res["text"]) > 200 else 0.012)
+        # Keep streamed tool events and preserve the exact text without per-word sleeps.
+        for fragment in re.findall(r".{1,48}(?:\s+|$)|\S+\s*", res["text"], re.S):
+            await q.put({"delta": fragment})
+            await asyncio.sleep(0)
         await q.put({**res, **meta})
         await q.put(None)
 

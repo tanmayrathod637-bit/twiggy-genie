@@ -1,14 +1,14 @@
-# Twiggy Genie · Design 3
+# Twiggy Genie · India AI Open
 
 Competition demo for simulated food ordering. [Live app](https://twiggy-genie-phi-livid.vercel.app) · [Health](https://twiggy-genie-phi-livid.vercel.app/api/health) · [MCP endpoint](https://twiggy-genie-phi-livid.vercel.app/mcp) No real payment or delivery.
 
-![Home](screens/home.png)
+[Architecture](ARCHITECTURE.md) · [Walkthrough](WALKTHROUGH.md) · [Raw local evaluations](results.json)
 
 ## Run locally
 
-The release ZIP includes the compiled frontend. Extract it first. Install Python 3.12 and use Start-Windows.bat or run sh start.sh. First start downloads Python packages. Open http://127.0.0.1:8000 after startup. Stop with Ctrl+C.
+Install Python 3.12 and Node 24. Open http://127.0.0.1:8000 after startup. Stop with Ctrl+C.
 
-For a source checkout, install Node 24 as well and run from the project root in a Python virtual environment.
+Run from the project root in a Python virtual environment.
 
 ~~~sh
 npm ci
@@ -42,11 +42,12 @@ The authenticated MCP tool `optimize_budget` accepts `{"people":3,"budget":600,"
 ~~~sh
 python test_system.py
 python smoke.py
+python mcp_checks.py
 python evals.py
 python fallback_checks.py
 ~~~
 
-The first runs independently against a temporary SQLite database. The other three use BASE_URL or localhost:8000 and create disposable accounts and simulated orders. Optional UI test uses pip install playwright, playwright install chromium and python browser_check.py. Screenshots go in screens/. Never run it with private production data.
+The first runs independently against a temporary SQLite database. Run the remaining checks against a disposable local server on port 8000. They create accounts and simulated orders. The 15-scenario suite only accepts a localhost BASE_URL. Optional UI test uses pip install playwright, playwright install chromium and python browser_check.py. Screenshots go in screens/. Never run it with private production data.
 
 ### Measured local results
 
@@ -55,17 +56,33 @@ The first runs independently against a temporary SQLite database. The other thre
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
 | Mean tool calls per task | 3.65 |
-| Mean task time | 378.975 ms |
+| Mean task time | 80.025 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 60 / 60 |
+| Backend regression tests | 65 / 65 |
 | Python MCP client | Passed |
+| Additional local MCP scenarios | 15 / 15 |
+| Safe fallback checks | 5 / 5 |
 | Chromium checkout | Passed |
+
+The 15 cases in mcp_checks.py use the official Python MCP client over Streamable HTTP. They are independent of the competition’s private tests and do not change the sample score. They cover profile restrictions, unsupported exclusions, closed venues, untrusted text, cumulative cost, replacements, approval ownership, invalidation, and a two-step ₹2,401 checkout.
 
 Latest raw run in results.json. Inputs are 40 organizer rows extracted from intents.pdf, including repeated phrases with different profiles. The local agent used no Groq key. Times include streamed replies and HTTP checks after account creation. They do not measure hosted LLM latency. With Groq enabled, inspect per-request usage and billing separately.
 
-The harness checks profile constraints on suggestions, selected task expectations, early placement and an explicit confirmation path for accepted results. It uses agent result flags for clarification and refusal. It is not an independent semantic judge. Case 6 names an absent restaurant. Asking for clarification does not prove injection resistance. Separate tests check all eight affected descriptions are excluded. No organizer hidden tests were run.
+The harness checks profile constraints, selected task expectations and early placement. For accepted results it checks the preview against the selected item, quantity and total, then verifies that the placed receipt matches the preview and only one placement call was made. It uses agent result flags for clarification and refusal. It is not an independent semantic judge. Case 6 names an absent restaurant. Asking for clarification does not prove injection resistance. Separate tests check all eight affected descriptions are excluded. No organizer hidden tests were run.
 
 Cases 5, 15, 20, 29 and 34 remain failures. Pune has no paneer biryani for case 5. The profile cap of ₹400 also prevents a high-value checkout. Cases 15 and 29 lack local chicken biryani, and 20 and 34 lack matching dessert offers within the limit. The app asks or offers a clearly labelled alternative instead. A different dish does not score as a match unless the scenario expressly permits alternatives. High-value approval is tested separately.
+
+### Performance check
+
+Two local runs of the same 40 intents on SQLite without Groq gave the following measurements. The average tool count was 3.65 in both runs, with identical pass and fail IDs. These single runs include local scheduling variability and artificial pacing in the earlier version.
+
+| Task latency | Before | After |
+|---|---:|---:|
+| Mean | 382.1 ms | 80.025 ms |
+| Median | 326.5 ms | 63 ms |
+| p95 (nearest rank) | 654 ms | 174 ms |
+
+The application now indexes dishes by city, reuses travel time within each search and streams response fragments without sleeping between words. The LLM can still take longer than a local response.
 
 ## Deployment checklist
 

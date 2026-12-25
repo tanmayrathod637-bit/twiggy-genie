@@ -18,7 +18,11 @@ url = os.getenv("DATABASE_URL", fallback).replace(
 )
 if url.startswith("postgres://"):
     url = url.replace("postgres://", "postgresql+psycopg://", 1)
-kwargs = {"connect_args":{"prepare_threshold":None},"pool_size":2,"max_overflow":1} if url.startswith("postgresql+psycopg:") else {}
+kwargs = (
+    {"connect_args": {"prepare_threshold": None}, "pool_size": 2, "max_overflow": 1}
+    if url.startswith("postgresql+psycopg:")
+    else {}
+)
 db = create_engine(url, pool_pre_ping=True, **kwargs)
 
 
@@ -100,7 +104,7 @@ cities = sorted({r["city"] for r in restaurants.values()})
 
 def seed():
     with Session(db) as s, s.begin():
-        if db.dialect.name=="postgresql":
+        if db.dialect.name == "postgresql":
             # Serialize the first simultaneous cold starts on an empty project.
             s.connection().exec_driver_sql("SELECT pg_advisory_xact_lock(93218843)")
         Base.metadata.create_all(s.connection())
@@ -113,6 +117,10 @@ def seed():
                 Dish(id=k, restaurant=v["restaurant_id"], info=v)
                 for k, v in dishes.items()
             )
+
+
+TRACKED = {"peanut", "tree_nut", "egg", "shellfish", "gluten", "dairy", "soy"}
+ALLERGY_NOTICE = "Unsupported allergen. Only peanut, tree_nut, egg, shellfish, dairy, gluten and soy are tracked."
 
 
 class Profile(BaseModel):
@@ -132,24 +140,19 @@ class Profile(BaseModel):
                 "Select a supported city and supply both coordinates or neither"
             )
         self.allergens = normalize(self.allergens)
-        if set(self.allergens) - {
-            "peanut",
-            "tree_nut",
-            "egg",
-            "shellfish",
-            "gluten",
-            "dairy",
-            "soy",
-        }:
-            raise ValueError(
-                "Unsupported allergen. Only peanut, tree_nut, egg, shellfish, dairy, gluten and soy are tracked."
-            )
+        if set(self.allergens) - TRACKED:
+            raise ValueError(ALLERGY_NOTICE)
         return self
 
 
 def normalize(items):
     aliases = {
         "peanuts": "peanut",
+        "groundnut": "peanut",
+        "groundnuts": "peanut",
+        "moongfali": "peanut",
+        "treenuts": "tree_nut",
+        "treenut": "tree_nut",
         "eggs": "egg",
         "milk": "dairy",
         "tree_nuts": "tree_nut",
@@ -157,10 +160,13 @@ def normalize(items):
     }
     return sorted(
         {
-            aliases.get(x, x)
+            tag
             for i in items
             for x in [i.strip().lower().replace(" ", "_").replace("-", "_")]
             if x
+            for tag in (
+                ("peanut", "tree_nut") if x in ("nut", "nuts") else (aliases.get(x, x),)
+            )
         }
     )
 
@@ -182,11 +188,22 @@ def transaction():
         yield s, u
 
 
+# The catalogue is immutable between restarts. Exact coordinates remain per request.
+CITY_ORIGINS = {}
+CITY_DISHES = {city: [] for city in cities}
+for city in cities:
+    venues = [r for r in restaurants.values() if r["city"] == city]
+    CITY_ORIGINS[city] = tuple(
+        sum(r[k] for r in venues) / len(venues) for k in ("lat", "lng")
+    )
+for dish in dishes.values():
+    CITY_DISHES[restaurants[dish["restaurant_id"]]["city"]].append(dish)
+
+
 def origin(p):
     if p.get("lat") is not None:
         return p["lat"], p["lng"]
-    rs = [r for r in restaurants.values() if r["city"] == p["city"]]
-    return tuple(sum(r[k] for r in rs) / len(rs) for k in ("lat", "lng"))
+    return CITY_ORIGINS[p["city"]]
 
 
 def eta(p, r, d):
@@ -249,8 +266,12 @@ def find(
     jain=False,
 ):
     p = {**p, "allergens": normalize(p["allergens"] + (exclude or []))}
+    require(set(p["allergens"]) <= TRACKED, ALLERGY_NOTICE)
+    if jain or veg_only:
+        p["diet"] = "jain" if jain or p["diet"] == "jain" else "veg"
     found = []
-    for d in dishes.values():
+    travel = {}
+    for d in CITY_DISHES[p["city"]]:
         r = restaurants[d["restaurant_id"]]
         if (
             r["city"] != p["city"]
@@ -270,9 +291,13 @@ def find(
             " ".join([d["name"], r["name"], r["cuisine"]])
         ).lower() or not safe(d, p):
             continue
-        item = enrich(d, p)
-        if max_eta is None or item["eta"] <= max_eta:
-            found.append(item)
+        if r["id"] not in travel:
+            travel[r["id"]] = eta(p, r, d) - d["prep_minutes"]
+        minutes = d["prep_minutes"] + travel[r["id"]]
+        if max_eta is None or minutes <= max_eta:
+            found.append(
+                {**d, "restaurant": r["name"], "cuisine": r["cuisine"], "eta": minutes}
+            )
     return sorted(found, key=lambda x: (-x["rating"], x["eta"], x["price"]))
 
 
