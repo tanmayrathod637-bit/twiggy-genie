@@ -2,6 +2,7 @@
 
 from tools_api import *
 import httpx, asyncio
+import conversation, online
 from datetime import datetime, timezone, timedelta
 
 
@@ -329,7 +330,7 @@ class SearchHint(BaseModel):
 
 
 async def model(t, meta, summary=None):
-    if not os.getenv("GROQ_API_KEY"):
+    if conversation.private(t) or not os.getenv("GROQ_API_KEY"):
         return {}
     if len(t) > 500 or not reserve():
         meta["fallback"] = True
@@ -389,7 +390,8 @@ async def model(t, meta, summary=None):
 async def respond(t, call, meta, plan_id=None):
     is_question = "?" in t
     raw = " ".join(t.lower().split()).strip(" .!?")
-    t = normalise_speech(raw)
+    lang = conversation.language(raw)
+    t = normalise_speech(conversation.normalize_food(raw))
     # A follow-up to an informational question can only start another lookup.
     if t in ("yes", "haan", "ha", "han"):
         with transaction() as (_, user):
@@ -434,7 +436,8 @@ async def respond(t, call, meta, plan_id=None):
         )
 
     hi = (
-        memory.get("hi", False)
+        lang in ("Hindi", "Hinglish")
+        or memory.get("hi", False)
         or bool(
             re.search(r"jeb |pet |mummy |ghar |gym se|kal wala|[\u0900-\u097f]", raw)
         )
@@ -477,7 +480,8 @@ async def respond(t, call, meta, plan_id=None):
                 "suggest": suggest,
             }
 
-    def inform(route):
+    async def inform(route):
+        nonlocal lang
         meta["intent"] = route
         nutrition = route == "question" and re.search(r"protein|calorie|nutrition", t)
         interrupt_preview("protein" if nutrition else None)
@@ -488,13 +492,6 @@ async def respond(t, call, meta, plan_id=None):
                     "Sirf PLACED ya ACCEPTED order cancel ho sakta hai. Latest order ke liye ‘cancel order’ bolo.",
                 )
             )
-        if route == "live_info":
-            return dict(
-                text=say(
-                    "I can’t check live web updates yet. What food would you like?",
-                    "Abhi live web updates nahi dekh sakta. Kya khana hai?",
-                )
-            )
         if route == "clarify":
             return dict(
                 text=say(
@@ -503,7 +500,7 @@ async def respond(t, call, meta, plan_id=None):
                 ),
                 clarify=True,
             )
-        if nutrition:
+        if nutrition and not online.kind(raw):
             return dict(
                 text=say(
                     "The menu has no verified nutrition values. Should I show dishes by ingredient name?",
@@ -515,19 +512,104 @@ async def respond(t, call, meta, plan_id=None):
             return dict(
                 text="Choose a dish, review the cart and say yes to the preview. Orders above ₹2,000 need another confirmation."
             )
+        if conversation.private(raw):
+            return dict(
+                text="Please leave personal details and keys out of your question."
+            )
+        prior = memory.get("dialogue", {})
+        if time.time() - prior.get("at", 0) > 900:
+            prior = {}
+        previous = prior.get("turn", {})
+        if previous and re.fullmatch(
+            r"(?:aur b[a]?tao|tell me more|explain more|in simple words|why|example do|sources do|with sources|in hindi|hindi mein)",
+            raw,
+        ):
+            if raw not in ("in hindi", "hindi mein"):
+                lang = prior.get("language", lang)
+        mode = online.kind(raw)
+        rows = []
+        if mode:
+            meta["lookup"] = mode
+            subject = (
+                previous.get("question", raw)
+                if raw in ("sources do", "with sources")
+                else raw
+            )
+            rows = await online.lookup(mode, subject, p["city"])
+        if (mode or route == "live_info") and not rows:
+            return dict(
+                text=say(
+                    "I couldn't verify that live. Try ‘weather in Pune’, ‘news India’ or ‘search web biryani’.",
+                    "Live result verify nahi hua. ‘Weather in Pune’, ‘news India’ ya ‘search web biryani’ try karo.",
+                ),
+                unavailable=True,
+            )
+        if mode == "weather":
+            reply = rows[0]["detail"]
+            if lang == "Hindi":
+                reply = "अभी का मौसम · " + reply.replace("precipitation", "वर्षा")
+            elif lang == "Hinglish":
+                reply = "Abhi ka mausam · " + reply.replace("precipitation", "baarish")
+        elif mode == "news":
+            reply = say(
+                "Here are the latest headlines I found. Open a source for the full story.",
+                "Ye headlines mili hain. Poori khabar ke liye source kholo.",
+            )
+        else:
+            evidence = [{k: r[k] for k in ("title", "detail")} for r in rows]
+            reply = await conversation.generate(
+                raw, lang, previous, evidence, meta, reserve
+            )
+            if not reply and rows:
+                reply = rows[0]["title"] + " — " + rows[0]["detail"][:320]
+            elif not reply:
+                return dict(
+                    text=say(
+                        "I can’t answer that right now. Try ‘search web’ followed by a topic, or ask for menu options.",
+                        "Abhi iska jawab nahi de pa raha. ‘Search web’ ke baad topic likho, ya menu poochho.",
+                    ),
+                    unavailable=True,
+                )
+        with transaction() as (_, user):
+            user.memory = {
+                **user.memory,
+                "dialogue": dict(
+                    at=time.time(),
+                    language=lang,
+                    turn=dict(question=raw[:300], answer=reply[:450]),
+                ),
+            }
         return dict(
-            text=say(
-                "I can help with menu options, prices and delivery times. What would you like to check?",
-                "Main menu, price aur delivery time bata sakta hoon. Kya dekhna hai?",
-            ),
-            clarify=True,
+            text=reply, sources=[dict(title=r["title"], url=r["url"]) for r in rows]
         )
 
     route = question_route(t)
-    if route or (
+    if route == "cancel_help" or (
         is_question and re.search(r"\b(cancel(?: my)? order|order cancel)\b", t)
     ):
-        return inform(route or "cancel_help")
+        return await inform("cancel_help")
+    greeting = conversation.smalltalk(raw, lang, memory.get("greetings", 0))
+    if greeting:
+        interrupt_preview()
+        with transaction() as (_, user):
+            user.memory = {**user.memory, "greetings": memory.get("greetings", 0) + 1}
+        return dict(text=greeting, intent="conversation", clarify=True)
+    if online.kind(raw) and not re.search(
+        r"\b(order|suggest|recommend|dikhao|khana|add|cart)\b", raw
+    ):
+        return await inform("live_info")
+    if (
+        route
+        or conversation.ask(raw)
+        or (
+            time.time() - memory.get("dialogue", {}).get("at", 0) < 900
+            and re.fullmatch(
+                r"why|in hindi|hindi mein|give an example|what about .+|in (?:tamil|gujarati|english|telugu|marathi|bengali|kannada)",
+                raw,
+            )
+        )
+    ):
+        return await inform(route or "question")
 
     offer = context.get("offer")
     # A reply to an alternatives question authorizes another search only.
@@ -610,7 +692,23 @@ async def respond(t, call, meta, plan_id=None):
                 **fields,
             )
 
-    def answer(text, **kw):
+    def answer(text, *, menu_pick=False, **kw):
+        if (
+            menu_pick
+            and kw.get("choices")
+            and not kw.get("old")
+            and not prefix
+            and lang in conversation.PICKS
+            and meta.get("intent") in ("search", "refine")
+        ):
+            first = kw["choices"][0]
+            text = conversation.PICKS[lang].format(
+                dish=first["name"],
+                price=first["price"] * kw.get("quantity", 1),
+                eta=first["eta"],
+            )
+            if "soy" in p["allergens"]:
+                text += " No soy listed. Verify with the kitchen."
         if kw.get("choices") or kw.get("plan"):
             kw["constraints"] = dict(budget=cap - int(strict), **filters)
             for key in ("min_spice", "max_spice"):
@@ -1081,7 +1179,7 @@ async def respond(t, call, meta, plan_id=None):
         hint = await model(t, meta, summary)
         mode = hint.pop("intent", "search")
         if mode in ("question", "live_info", "clarify") and not args:
-            return inform(mode)
+            return await inform(mode)
         if hint.get("meal_style"):
             for key in ("query", "cuisine"):
                 if (hint.get(key) or "").lower() not in t:
@@ -1540,6 +1638,17 @@ async def respond(t, call, meta, plan_id=None):
             choices=matches,
             quantity=n,
             alternative=bool(p["allergens"]),
+            menu_pick=True,
+        )
+    if same and not old and previous_ids and not p["allergens"]:
+        first = matches[0]
+        return answer(
+            say(
+                f"How about {first['name']}? ₹{first['price'] * n} for {n}, around {first['eta']} min.",
+                f"{first['name']} kaisa rahega? ₹{first['price'] * n} mein, kareeb {first['eta']} min.",
+            ),
+            choices=matches,
+            quantity=n,
         )
     return answer(
         (
@@ -1562,6 +1671,7 @@ async def respond(t, call, meta, plan_id=None):
         old=old,
         quantity=n,
         alternative=bool(p["allergens"]),
+        menu_pick=True,
     )
 
 
@@ -1585,7 +1695,7 @@ async def stream(t, plan_id=None):
             }
         for word in res["text"].split():
             await q.put({"delta": word + " "})
-            await asyncio.sleep(0.012)
+            await asyncio.sleep(0.005 if len(res["text"]) > 200 else 0.012)
         await q.put({**res, **meta})
         await q.put(None)
 

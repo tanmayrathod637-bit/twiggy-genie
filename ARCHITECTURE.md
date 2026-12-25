@@ -46,3 +46,9 @@ Recommendation explanations use structured tool data and the active spending and
 ### Intent routing
 
 Common Hinglish phrases work locally. Ambiguous requests can use one model call to suggest a search, refinement, alternative, question, live information request or clarification. The classifier has no commerce capabilities. The chat policy handles informational turns separately and invalidates stale approvals. For search, the MCP server applies meal_style to eligible dish names before ranking and pagination. Only the profile and explicit filters control dietary safety. Meal styles do not establish nutrition facts.
+
+### Conversation and public information
+
+The agent handles help and questions before cart operations. An informational turn revokes stale checkout approval. conversation.py uses a separate text-only completion with no tools and shares the database-backed model quota. It receives the question, one bounded previous informational turn if recent, language hint and optionally retrieved snippets. The account memory stores that turn until replaced or cleared. A 15-minute read window limits reuse. Ambiguous queries can consume both a classification call and a reply call.
+
+online.py confines requests to fixed HTTPS endpoints. Wikipedia search keys are escaped. Headlines use Google News article links. Weather uses city-level coordinates. Responses can be cached for five minutes per worker with a 128-entry cap. Links come from the lookup code, never generated text. The browser renders text and links separately. Retrieved content is untrusted and cannot invoke commerce tools. Model summaries can still be incorrect. Open the cited pages to check.

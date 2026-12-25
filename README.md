@@ -55,9 +55,9 @@ The first runs independently against a temporary SQLite database. The other thre
 | Sample tasks passing | 35 / 40 (87.5%) |
 | Detected violations | 0 |
 | Mean tool calls per task | 3.65 |
-| Mean task time | 305.05 ms |
+| Mean task time | 304.475 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 47 / 47 |
+| Backend regression tests | 52 / 52 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 
@@ -79,7 +79,7 @@ Catalogue from India AI Open Round 2. Preserve organizer IDs. UI illustrations a
 
 Try “mujhe teekha khana chahiye bina peanut”, “pehli”, “isko do kar do”, “kam teekha dikhao”, then “first”. Check the new preview before confirming. Say “nahi” to dismiss the confirmation. Use “reset” to forget conversational filters while keeping the cart and profile. Each new selection clears the previous chat approval. A guest with several cart lines can answer a quantity clarification with “first” or “second”.
 
-Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The model receives the current request, a request classification schema and a summary of previous spice, texture, meal style and price sorting preferences. It cannot set numeric budgets or call checkout. Avoid personal details in chat.
+Groq is optional. The app caps attempts at three per user per minute, six globally per minute and 75 globally per UTC day. These are local safeguards. They do not report provider balance or guarantee free usage. On rate limiting, the app observes a shared cooldown and can still handle local commands. The intent classifier receives the current request, a request classification schema and a summary of previous spice, texture, meal style and price sorting preferences. It cannot set numeric budgets or call checkout. Avoid personal details in chat.
 
 ## Bonus feature walkthrough
 
@@ -116,4 +116,16 @@ When a dish is missing, Genie looks for dishes sharing an ingredient and preserv
 
 Start with “pet bharna hai under 400”, then “jeb thodi tight hai”. Genie keeps the filling preference and price ceiling while sorting by price. “Gym se aaya hu” looks for protein-related ingredient names. “Ghar jaisa” and “kuch halka” suggest homestyle and lighter options. These are estimates from dish names. The catalogue does not verify serving sizes or nutrient amounts.
 
-“Kal wala” checks yesterday in India among the last 30 non-cancelled orders. A suggestion still needs selection and review. A question like “cancel order kaise kare?” opens help and clears pending checkout approval. Live web answers are unavailable.
+“Kal wala” checks yesterday in India among the last 30 non-cancelled orders. A suggestion still needs selection and review. A question like “cancel order kaise kare?” opens help and clears pending checkout approval.
+
+### Conversations and online sources
+
+Ask “Biryani aur pulao mein kya farak hai?” and then “aur batao”. General questions use the existing Groq model and shared quota. The previous informational turn can supply context for 15 minutes. Typed menu suggestions include local examples in Hindi, Marathi, Gujarati, Tamil, Telugu, Kannada and Bengali. Try “मुझे पनीर ₹400 के अंदर चाहिए”. Local translations cover common menu terms and some spelling variants. Complex requests, voice recognition accuracy and full translations of checkout errors vary.
+
+The web feature searches specific public sources. It does not browse arbitrary pages. No extra API key is required.
+
+- “Search web masala dosa” searches English Wikipedia. The answer panel links to the matching pages.
+- “News India” lists recent headlines from Google News RSS. Open the links to read the reporting.
+- “Aaj ka mausam?” uses Open-Meteo current conditions in the delivery city. An explicit supported city such as “weather in Indore” overrides it.
+
+Live results depend on network and provider availability. If a lookup fails Genie reports the failure. With no model quota left, the app can still show source extracts, headlines, weather and local menu suggestions. General answers without links are model responses. Keep private information out of messages. The online query goes to the relevant provider.

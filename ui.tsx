@@ -762,7 +762,9 @@ function App() {
       <b>≋</b>
       <input
         aria-label="Ask Genie"
-        placeholder={listen ? "Listening…" : "Tell Genie your craving…"}
+        placeholder={
+          listen ? "Listening…" : "Ask Genie about food or the world…"
+        }
         value={text}
         onChange={(e) => T(e.target.value)}
       />
@@ -1370,16 +1372,22 @@ function App() {
                   <h2>
                     Kya mood <i>hai?</i>
                   </h2>
-                  <p>Tell me your taste, budget or deadline.</p>
+                  <p>
+                    Tell me your craving or ask a question in your language.
+                  </p>
                 </div>
                 <div className="chips">
-                  {["Spicy veg under ₹300", "Jain lunch", "My usual"].map(
-                    (t) => (
-                      <button key={t} onClick={() => send(t)}>
-                        {t}
-                      </button>
-                    ),
-                  )}
+                  {[
+                    "Spicy veg under ₹300",
+                    "Jain lunch",
+                    "My usual",
+                    "Search web masala dosa",
+                    "Aaj ka mausam?",
+                  ].map((t) => (
+                    <button key={t} onClick={() => send(t)}>
+                      {t}
+                    </button>
+                  ))}
                 </div>
               </>
             )}
@@ -1412,7 +1420,12 @@ function App() {
                       </ol>
                     </details>
                   )}
-                  <div className="reply">
+                  <div
+                    className={
+                      "reply" +
+                      (x.text.length > 170 || x.sources ? " prose" : "")
+                    }
+                  >
                     {mascot}
                     <h3>
                       {x.text ||
@@ -1428,6 +1441,28 @@ function App() {
                         ))}
                     </h3>
                   </div>
+                  {x.sources?.length > 0 && (
+                    <div className="webSources">
+                      <strong>
+                        {x.lookup === "news"
+                          ? "Headlines"
+                          : x.lookup === "weather"
+                            ? "Current weather"
+                            : "Wikipedia"}{" "}
+                        · Sources
+                      </strong>
+                      {x.sources.map((source, n) => (
+                        <a
+                          href={source.url}
+                          key={n}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {source.title} <span aria-hidden="true">↗</span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   {x.old && (
                     <p>
                       Current · {x.old.name} · ₹{x.old.price * x.quantity} ·{" "}
