@@ -29,6 +29,14 @@ curl -X POST https://twiggy-genie-phi-livid.vercel.app/api/eval/token -H 'Conten
 
 Use that token in MCP Inspector's bearer header. Start with search_restaurants, then get_menu, add_to_cart, view_cart, preview_order and place_order. Show the receipt and ask the human before passing confirmation_id. If a second confirmation ID comes back, ask again. Use track_order or cancel_order with order_id. edit_cart supports replacement and removal. Tool JSON is also available through POST /api/tools/{name}. See /docs. For an automated official SDK test run python smoke.py against the running server.
 
+## Meal planning and explanations
+
+Open **Budget Optimizer** in Discover or Ask Genie. Try “Hum 3 log hain, ₹600 hain, kuch spicy aur sweet bhi chahiye”. Set the profile limit to ₹600 or higher to allow the full amount. The planner uses one savoury portion per person and optionally one shared dessert. It counts existing bag items against the total and applies the lower of the user's requested limit and profile limit. It can combine different restaurants in this simulator.
+
+The authenticated MCP tool `optimize_budget` accepts `{"people":3,"budget":600,"min_spice":4,"dessert":true}`. Its plan ID is valid for up to five minutes. Call `add_budget_plan` with that ID only after the user selects the plan. The usual preview and explicit approval steps still apply.
+
+**Why this dish?** shows the portion cost, bag or plan total, delivery estimate, spice and allergen information on menu and chat recommendations. **Craving DNA** under Orders counts actual portions from non-cancelled orders. Its budget metric counts orders costing at most 80% of the profile budget recorded at checkout. This is descriptive history, not a prediction.
+
 ## Reproduce checks
 
 ~~~sh
@@ -38,7 +46,7 @@ python evals.py
 python fallback_checks.py
 ~~~
 
-The first runs independently against a temporary SQLite database. The other two use BASE_URL or localhost:8000 and create disposable accounts and simulated orders. Optional UI test uses pip install playwright, playwright install chromium and python browser_check.py. Screenshots go in screens/. Never run it with private production data.
+The first runs independently against a temporary SQLite database. The other three use BASE_URL or localhost:8000 and create disposable accounts and simulated orders. Optional UI test uses pip install playwright, playwright install chromium and python browser_check.py. Screenshots go in screens/. Never run it with private production data.
 
 ### Measured local results
 
@@ -49,7 +57,7 @@ The first runs independently against a temporary SQLite database. The other two 
 | Mean tool calls per task | 3.65 |
 | Mean task time | 306.8 ms |
 | Model charge | ₹0, local policy |
-| Backend regression tests | 36 / 36 |
+| Backend regression tests | 42 / 42 |
 | Python MCP client | Passed |
 | Chromium checkout | Passed |
 

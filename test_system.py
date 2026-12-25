@@ -19,6 +19,76 @@ from app import (
 
 
 class System(unittest.TestCase):
+    def test_budget_clarification(self):
+        self.assertTrue(self.chat("budget optimizer spicy under ₹450")["clarify"])
+        res = self.chat("2")
+        self.assertEqual(res["plan"]["people"], 2)
+        self.assertEqual(res["constraints"]["min_spice"], 4)
+        self.assertTrue(all(d["spice_level"] >= 4 for d in res["plan"]["items"]))
+
+    def test_plan_expiry_and_replay(self):
+        from unittest.mock import patch
+        import time
+
+        plan = self.call("optimize_budget", people=2, budget=500)
+        with patch("tools_api.time.time", return_value=time.time() + 301):
+            self.call("add_budget_plan", fail=True, plan_id=plan["plan_id"])
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        new = self.call("optimize_budget", people=2, budget=500)
+        self.call("add_budget_plan", fail=True, plan_id=plan["plan_id"])
+        result = self.call("add_budget_plan", plan_id=new["plan_id"])
+        self.call("add_budget_plan", fail=True, plan_id=new["plan_id"])
+        self.assertEqual(result, self.call("view_cart"))
+
+    def test_budget_plan_chat(self):
+        self.fresh(budget=600, allergens=["peanut"])
+        result = self.chat(
+            "Hum 3 log hain, ₹600 hain, kuch spicy aur sweet bhi chahiye"
+        )
+        plan = result["plan"]
+        self.assertEqual(sum(d["quantity"] for d in plan["items"]), 4)
+        self.assertEqual(plan["remaining"], 600 - plan["total"])
+        self.assertTrue(all(d["spice_level"] >= 4 for d in plan["items"][:-1]))
+        self.assertEqual(self.call("view_cart")["total"], 0)
+        self.assertTrue(self.chat("yes")["clarify"])
+        bill = self.chat("add plan")["preview"]
+        self.assertEqual(bill["total"], plan["total"])
+        self.assertTrue(self.chat("yes").get("order"))
+
+    def test_plan_is_private_and_atomic(self):
+        plan = self.call("optimize_budget", people=2, budget=400)
+        original = self.h
+        self.fresh()
+        self.call("add_budget_plan", fail=True, plan_id=plan["plan_id"])
+        self.h = original
+        self.call("add_to_cart", dish_id=plan["items"][0]["id"])
+        old = self.call("view_cart")
+        self.call("add_budget_plan", fail=True, plan_id=plan["plan_id"])
+        self.assertEqual(self.call("view_cart"), old)
+
+    def test_optimizer_respects_bag_and_profile(self):
+        self.fresh(budget=500, diet="veg", allergens=["peanut"])
+        self.call("add_to_cart", dish_id="D0001")
+        plan = self.call("optimize_budget", people=1, budget=900, exclude=["dairy"])
+        self.assertEqual(plan["budget"], 500)
+        self.assertEqual(plan["bag_total"], 343)
+        self.assertTrue(plan["items"])
+        for d in plan["items"]:
+            self.assertEqual(d["veg_type"], "veg")
+            self.assertFalse(set(d["allergens"]) & {"dairy", "peanut"})
+        self.assertLessEqual(plan["total"], 500)
+        self.assertFalse(self.call("optimize_budget", people=12, budget=100)["items"])
+
+    def test_meal_plan_strict_and_explanations(self):
+        result = self.chat(
+            "budget optimizer for 2 people under ₹450 in 45 minutes without peanuts"
+        )
+        self.assertEqual(result["constraints"]["budget"], 449)
+        self.assertLess(result["plan"]["total"], 450)
+        self.assertTrue(all(d["eta"] <= 45 for d in result["plan"]["items"]))
+        self.assertEqual(result["constraints"]["exclude"], ["peanut"])
+        self.assertEqual(self.chat("dosa under ₹300")["constraints"]["budget"], 299)
+
     def test_choose_alternatives_only_after_consent(self):
         self.fresh(city="Bengaluru", diet="veg", allergens=["peanut"])
         reply = self.chat("pizza under 300 in 40 minutes")

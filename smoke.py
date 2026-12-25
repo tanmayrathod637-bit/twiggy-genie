@@ -42,6 +42,11 @@ async def main():
                 assert (await run("cancel_order", order_id=order["order_id"]))[
                     "status"
                 ] == "CANCELLED"
+                plan = await run("optimize_budget", people=2, budget=500, dessert=True)
+                assert (await run("view_cart"))["total"] == 0
+                new_bag = await run("add_budget_plan", plan_id=plan["plan_id"])
+                assert new_bag["total"] == plan["total"] <= 500
+                await run("add_budget_plan", True, plan_id=plan["plan_id"])
                 print("MCP OK")
 
 

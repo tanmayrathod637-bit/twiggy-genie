@@ -151,6 +151,161 @@ def get_menu(restaurant_id: str) -> Result:
         )
 
 
+SWEETS = {
+    "Chocolate Brownie",
+    "Fruit Custard",
+    "Gulab Jamun",
+    "Peanut Chikki",
+    "Rasmalai",
+}
+
+
+class MealPlan(BaseModel):
+    items: list[MenuItem]
+    people: int
+    budget: int
+    bag_total: int
+    total: int
+    remaining: int
+    eta: int
+    message: str
+    plan_id: str | None = None
+
+
+@mcp.tool()
+def optimize_budget(
+    people: Annotated[int, Field(ge=1, le=12)],
+    budget: Annotated[int, Field(ge=1, le=100000)],
+    dessert: bool = False,
+    veg_only: bool = False,
+    jain: bool = False,
+    exclude: list[str] | None = None,
+    max_eta: int | None = None,
+    min_spice: int = 0,
+    max_spice: int = 5,
+    query: str = "",
+    cuisine: str = "",
+    crunchy: bool = False,
+) -> MealPlan:
+    """Maximize different savoury dishes for 1–12 people. Optional shared dessert. Includes the existing bag. No cart changes."""
+    with transaction() as (_, u):
+        cap = min(budget, u.profile["budget"])
+        bag = receipt(u, u.cart)
+        u.memory = {k: v for k, v in u.memory.items() if k not in ("plan", "pending")}
+        u.preview = None
+
+        def result(message, items=None, plan_id=None):
+            items = items or []
+            total = bag["total"] + sum(d["price"] * d["quantity"] for d in items)
+            return MealPlan(
+                items=items,
+                people=people,
+                budget=cap,
+                bag_total=bag["total"],
+                total=total,
+                remaining=cap - total,
+                eta=max([bag["eta"]] + [d["eta"] for d in items]),
+                message=message,
+                plan_id=plan_id,
+            )
+
+        common = dict(veg_only=veg_only, jain=jain, exclude=exclude, max_eta=max_eta)
+        pool = find(u.profile, **common)
+        if not set(u.cart).issubset({d["id"] for d in pool}):
+            return result(
+                "Some bag items conflict with these filters. Review your bag first."
+            )
+
+        def family(d):
+            return d["name"].split(" (")[0]
+
+        def cost(d):
+            return d["price"], -d["rating"], d["eta"], d["id"]
+
+        sweets = sorted((d for d in pool if family(d) in SWEETS), key=cost)
+        if dessert and not sweets:
+            return result("No matching dessert. Try without the shared dessert?")
+        mains = find(
+            u.profile,
+            **common,
+            query=query,
+            cuisine=cuisine,
+            min_spice=min_spice,
+            max_spice=max_spice,
+        )
+        unique = {}
+        for d in sorted(mains, key=cost):
+            if family(d) not in SWEETS and (not crunchy or usually_crisp(d)):
+                unique.setdefault(family(d), d)
+        if not unique:
+            return result(
+                "No savoury dishes fit these filters. Try a different taste or ETA?"
+            )
+        options = list(unique.values())
+        first = options[0]
+        minimum = (
+            bag["total"]
+            + people * first["price"]
+            + (sweets[0]["price"] if dessert else 0)
+        )
+        if minimum > cap:
+            return result(
+                f"Minimum ₹{minimum} including your bag. That is ₹{minimum - cap} over ₹{cap}. Try fewer portions or change the budget?"
+            )
+        # For k distinct dishes the cheapest feasible set uses the k cheapest
+        # families once and repeats the cheapest one for the remaining seats.
+        spare = cap - minimum
+        chosen = {first["id"]: people}
+        for d in options[1:people]:
+            extra = d["price"] - first["price"]
+            if extra > spare:
+                break
+            spare -= extra
+            chosen[first["id"]] -= 1
+            chosen[d["id"]] = 1
+        if dessert:
+            chosen[sweets[0]["id"]] = 1
+        items = receipt(u, chosen)["items"]
+        if any(n + u.cart.get(k, 0) > 100 for k, n in chosen.items()):
+            return result("Reduce the quantity already in your bag first.")
+        plan_id = secrets.token_urlsafe(16)
+        u.memory = {
+            **u.memory,
+            "plan": dict(
+                id=plan_id,
+                bag=u.cart,
+                chosen=chosen,
+                cap=cap,
+                expires=time.time() + 300,
+            ),
+        }
+        return result(
+            f"{people} savoury portions" + (" + 1 shared dessert" if dessert else ""),
+            items,
+            plan_id,
+        )
+
+
+@mcp.tool()
+def add_budget_plan(plan_id: str) -> Result:
+    """Add the user's selected plan atomically. Preview and approval are still required."""
+    with transaction() as (_, u):
+        plan = u.memory.get("plan")
+        require(
+            plan
+            and plan["id"] == plan_id
+            and plan["bag"] == u.cart
+            and time.time() < plan["expires"],
+            "Plan expired or bag changed. Generate a new plan.",
+        )
+        cart = u.cart.copy()
+        for k, n in plan["chosen"].items():
+            cart[k] = cart.get(k, 0) + n
+        require(receipt(u, cart)["total"] <= plan["cap"], "Plan exceeds your limit")
+        u.memory = {k: v for k, v in u.memory.items() if k != "plan"}
+        return output(**update(u, cart))
+
+
 @mcp.tool()
 def add_to_cart(
     dish_id: str, quantity: Annotated[int, Field(ge=1, le=100)] = 1

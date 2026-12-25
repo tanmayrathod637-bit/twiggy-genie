@@ -1677,3 +1677,170 @@ aside {
     white-space: nowrap;
   }
 }
+.planner,
+.combo,
+.dna {
+  padding: 20px 24px;
+  border: 2px solid var(--ink);
+  border-radius: 24px;
+  margin: 14px 0 24px;
+  background: #ffedba;
+  font-size: 16px;
+  cursor: auto;
+}
+.planner {
+  max-width: 940px;
+  margin: 0 auto 34px;
+  box-shadow: 0 4px var(--ink);
+}
+.planner summary,
+.why summary,
+.dna summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.planner summary {
+  font: 900 clamp(18px, 2vw, 26px) Fraunces;
+}
+.planner summary small {
+  display: inline-block;
+  margin-left: 14px;
+  font: 14px DM;
+}
+.planner form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.planner label {
+  display: grid;
+  gap: 6px;
+}
+.planner input,
+.planner select {
+  width: 100%;
+  min-width: 0;
+  background: var(--milk);
+  padding: 10px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.planner .sweet {
+  display: flex;
+  align-items: center;
+  grid-column: 1/-1;
+}
+.sweet input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+.planner form small {
+  grid-column: span 2;
+  align-self: center;
+}
+.thread .planner {
+  width: 100%;
+  margin: 12px 0;
+  padding: 12px 16px;
+  box-shadow: none;
+}
+.thread .planner summary {
+  font-size: 18px;
+}
+.combo {
+  background: #ffdbdf;
+}
+.planLine {
+  overflow: auto;
+  border-bottom: 1px dashed;
+  padding: 15px 0;
+}
+.planLine .plate {
+  float: right;
+  width: 72px;
+  margin: 0 0 6px 10px;
+}
+.why {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0 14px;
+}
+.why ul {
+  padding-left: 17px;
+}
+.why li {
+  margin: 6px 0;
+}
+.dna {
+  background: linear-gradient(120deg, #ffccd7, #ffe9b5);
+  padding: clamp(18px, 3vw, 44px);
+}
+.dna h2 {
+  margin: 10px 0;
+}
+.traits {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.traits > div {
+  padding: 16px;
+  background: var(--milk);
+  border-radius: 16px;
+}
+.traits b {
+  font: 900 26px Fraunces;
+}
+.traits .row {
+  flex-wrap: wrap;
+}
+.traits progress {
+  accent-color: #a41355;
+  height: 12px;
+  margin: 10px 0;
+}
+.dna .chips button {
+  background: var(--milk);
+}
+@media (max-width: 1060px) {
+  .traits {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .planner,
+  .combo {
+    padding: 16px;
+  }
+  .planner form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .planner form > *:nth-child(n + 3) {
+    grid-column: 1/-1;
+  }
+  .planner summary small {
+    display: block;
+    margin: 5px 0 0;
+  }
+  .traits > div {
+    padding: 10px;
+  }
+  .traits {
+    gap: 7px;
+  }
+  .traits .row {
+    flex-direction: column;
+    align-items: start;
+  }
+  .traits strong {
+    font-size: 14px;
+  }
+  .planLine .plate {
+    width: 58px;
+  }
+  .combo p {
+    font-size: 14px;
+  }
+}

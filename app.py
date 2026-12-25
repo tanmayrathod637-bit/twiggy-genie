@@ -507,7 +507,8 @@ from agent import stream
 @app.post("/api/chat")
 async def chat(a: dict):
     return StreamingResponse(
-        stream(str(a.get("text", ""))[:800]), media_type="application/x-ndjson"
+        stream(str(a.get("text", ""))[:800], a.get("plan_id")),
+        media_type="application/x-ndjson",
     )
 
 

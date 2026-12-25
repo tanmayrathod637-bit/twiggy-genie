@@ -228,6 +228,146 @@ const lanes = [
   { name: "Dosa Lane", dish: "Masala Dosa", query: "Dosa" },
   { name: "Mithai Gali", dish: "Gulab Jamun", query: "Gulab Jamun" },
 ];
+function Planner({ budget, busy, send }) {
+  return (
+    <details className="planner">
+      <summary>
+        ₹　Budget Optimizer <small>Plan a meal for 1–12</small>
+      </summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const a = new FormData(e.currentTarget);
+          send(
+            "Budget optimizer for " +
+              a.get("people") +
+              " people, total budget ₹" +
+              a.get("total") +
+              ", " +
+              a.get("taste") +
+              (a.has("sweet") ? " and one shared dessert" : ""),
+          );
+        }}
+      >
+        <label>
+          People
+          <input
+            name="people"
+            type="number"
+            required
+            min="1"
+            max="12"
+            defaultValue="2"
+          />
+        </label>
+        <label>
+          Total budget (₹)
+          <input
+            name="total"
+            type="number"
+            required
+            min="1"
+            max={budget}
+            defaultValue={budget}
+          />
+        </label>
+        <label>
+          Taste
+          <select name="taste">
+            <option>Any spice</option>
+            <option>Spicy</option>
+            <option>Mild</option>
+          </select>
+        </label>
+        <label className="sweet">
+          <input type="checkbox" name="sweet" /> Add one shared dessert
+        </label>
+        <small>
+          One savoury portion each. Includes your current bag. Your profile
+          limit is ₹{budget}.
+        </small>
+        <button disabled={busy}>Find my combo →</button>
+      </form>
+    </details>
+  );
+}
+function CravingDNA({ orders, explore }) {
+  const history = orders.filter((o) => o.status !== "CANCELLED");
+  const portions = history.flatMap((o) => o.items);
+  const units = (items) => items.reduce((n, d) => n + d.quantity, 0);
+  const n = units(portions);
+  const countBy = (key: string) => {
+    const counts = new Map<string, number>();
+    for (const d of portions)
+      counts.set(d[key], (counts.get(d[key]) || 0) + d.quantity);
+    return Array.from(counts).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+  };
+  const cuisines = countBy("cuisine");
+  const sweets =
+    /^(Gulab Jamun|Chocolate Brownie|Fruit Custard|Peanut Chikki|Rasmalai)\b/i;
+  const saved = history.filter((o) => o.total <= o.budget * 0.8).length;
+  const traits: [string, number, number][] = [
+    ["Spicy · 4–5/5", units(portions.filter((d) => d.spice_level >= 4)), n],
+    ["Sweet dishes", units(portions.filter((d) => sweets.test(d.name))), n],
+    [cuisines[0]?.[0] || "Cuisine", cuisines[0]?.[1] || 0, n],
+    ["Saved 20%+ of budget", saved, history.length],
+  ];
+  return (
+    <section className="dna">
+      <small>YOUR TASTE HISTORY</small>
+      <h2>
+        Craving <i>DNA</i>
+      </h2>
+      {!n ? (
+        <p>Your first order will start your taste profile.</p>
+      ) : (
+        <>
+          <p>
+            {history.length} non-cancelled{" "}
+            {history.length === 1 ? "order" : "orders"} · {n} portions · ₹
+            {Math.round(
+              history.reduce((sum, o) => sum + o.total, 0) / history.length,
+            )}{" "}
+            average order
+          </p>
+          <div className="traits">
+            {traits.map(([name, num, den], j) => (
+              <div key={j}>
+                <div className="row">
+                  <strong>{name}</strong>
+                  <b>{Math.round((100 * num) / den)}%</b>
+                </div>
+                <progress max={den} value={num} aria-label={name} />
+                <small>
+                  {num} of {den} {j === 3 ? "orders" : "portions"}
+                </small>
+              </div>
+            ))}
+          </div>
+          <h3>Most ordered</h3>
+          <div className="chips">
+            {countBy("name")
+              .slice(0, 3)
+              .map(([name, qty]) => (
+                <button key={name} onClick={() => explore(name)}>
+                  {name} × {qty} ↗
+                </button>
+              ))}
+          </div>
+          <details>
+            <summary>How is this calculated?</summary>Spice, desserts and your
+            most ordered restaurant cuisine count portions, including repeats.
+            Savings compare each order with the profile budget saved at
+            checkout. Cancelled orders are excluded.
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const [lane, selectLane] = useState(lanes[0]);
   const [motion, setMotion] = useState(
@@ -390,7 +530,7 @@ function App() {
       window.scrollTo(0, 0);
       return;
     }
-    if (chat.at(-1)?.choices) {
+    if (chat.at(-1)?.choices || chat.at(-1)?.plan) {
       bottom.current?.previousElementSibling?.scrollIntoView({
         block: "start",
       });
@@ -470,7 +610,7 @@ function App() {
       };
     }
   }, [room, page, p]);
-  async function send(t = text) {
+  async function send(t = text, planId?: string) {
     if (!t.trim() || busy || recorder.current) return;
     T("");
     go("Ask Genie");
@@ -489,7 +629,7 @@ function App() {
           };
           C((prev) => [...prev.slice(0, -1), message]);
         },
-        { text: t },
+        { text: t, plan_id: planId },
       );
       if (voice && window.speechSynthesis) {
         let a = new SpeechSynthesisUtterance(message.text);
@@ -553,7 +693,12 @@ function App() {
     try {
       B(await tool("edit_cart", { dish_id: i.id, quantity: n }));
       C((prev) =>
-        prev.map((x) => ({ ...x, preview: undefined, choices: undefined })),
+        prev.map((x) => ({
+          ...x,
+          preview: undefined,
+          choices: undefined,
+          plan: undefined,
+        })),
       );
     } finally {
       F(false);
@@ -562,7 +707,12 @@ function App() {
   async function add(id) {
     B(await tool("add_to_cart", { dish_id: id }));
     C((prev) =>
-      prev.map((x) => ({ ...x, preview: undefined, choices: undefined })),
+      prev.map((x) => ({
+        ...x,
+        preview: undefined,
+        choices: undefined,
+        plan: undefined,
+      })),
     );
     go("Bag");
     window.scrollTo(0, 0);
@@ -696,7 +846,65 @@ function App() {
       </div>
     </aside>
   );
-  function dish(i: any, click: () => void, title: string, n = 1) {
+  function why(i, n = 1, turn?: any) {
+    const limits = turn?.constraints ?? {};
+    const cap = Math.min(p.budget, limits.budget ?? p.budget);
+    const total =
+      turn?.plan?.total ??
+      bag.total + i.price * n - (turn?.old?.price || 0) * n;
+    const allergies = [...new Set([...p.allergens, ...(limits.exclude || [])])];
+    const deadline =
+      limits.max_eta ??
+      (page === "Explore" && !venue && timeLimit ? timeLimit : null);
+    return (
+      <details className="why">
+        <summary>Why this dish?</summary>
+        <ul>
+          {turn?.plan && (
+            <li>
+              {turn.plan.message.includes("shared dessert") &&
+              turn.plan.items.at(-1).id === i.id
+                ? "The lowest-priced matching dessert to share."
+                : "One of the lowest-priced options for a varied meal."}
+            </li>
+          )}
+          {limits.min_spice >= 4 && i.spice_level >= 4 && (
+            <li>Matches your request for spicy food.</li>
+          )}
+          {limits.max_spice <= 2 && i.spice_level <= limits.max_spice && (
+            <li>Within your requested spice limit.</li>
+          )}
+          <li>
+            {i.veg_type} · fits your {p.diet} profile
+            {i.jain_friendly ? " · Jain-friendly" : ""}.
+          </li>
+          <li>
+            {i.spice_level >= 4
+              ? "Spicy"
+              : i.spice_level <= 2
+                ? "Mild"
+                : "Medium"}{" "}
+            · {i.spice_level}/5. Rated {i.rating} at {i.restaurant}.
+          </li>
+          <li>
+            {i.eta} min estimated
+            {deadline ? " vs " + deadline + " min requested" : ""}.
+          </li>
+          <li>
+            {turn?.plan ? "Whole plan" : "Bag after this pick"} ₹{total} · ₹
+            {Math.abs(cap - total)} {total <= cap ? "left from" : "over"} ₹{cap}
+            .
+          </li>
+          {allergies.length > 0 && (
+            <li>None of these listed for this dish: {allergies.join(", ")}.</li>
+          )}
+        </ul>
+        Listed allergens: {i.allergens.join(", ") || "none"}. Confirm
+        cross-contact with the kitchen.
+      </details>
+    );
+  }
+  function dish(i: any, click: () => void, title: string, n = 1, turn?: any) {
     return (
       <div className="dish" onPointerMove={tilt} key={i.id}>
         <Plate name={i.name} />
@@ -712,11 +920,7 @@ function App() {
           {i.veg_type} · Spice {i.spice_level}/5{" "}
           {i.jain_friendly ? " · Jain" : ""}
         </p>
-        <details>
-          <summary>✓ Profile checked</summary>Listed allergens:{" "}
-          {i.allergens.join(", ") || "none"}. Confirm cross-contact with the
-          kitchen.
-        </details>
+        {why(i, n, turn)}
         <button onClick={click} disabled={busy}>
           {title}
         </button>
@@ -858,12 +1062,10 @@ function App() {
                           setSpecial(undefined);
                           selectLane(item);
                         }
-                        document
-                          .getElementById("stall")
-                          ?.scrollIntoView({
-                            behavior: motion && !reduced ? "smooth" : "instant",
-                            block: "center",
-                          });
+                        document.getElementById("stall")?.scrollIntoView({
+                          behavior: motion && !reduced ? "smooth" : "instant",
+                          block: "center",
+                        });
                       }}
                     >
                       {item.name}
@@ -896,6 +1098,7 @@ function App() {
                         {special.restaurant} · ₹{special.price} · {special.eta}{" "}
                         min
                       </p>
+                      {why(special)}
                       <button disabled={busy} onClick={() => add(special.id)}>
                         + Add to bag
                       </button>
@@ -920,6 +1123,7 @@ function App() {
             </div>
           </div>
           <main>
+            <Planner budget={p.budget} busy={busy} send={send} />
             <h2>Pick your mood</h2>
             <div className="tiles">
               {moods.map((v, i) => (
@@ -1158,6 +1362,7 @@ function App() {
                 Voice {voice ? "on" : "off"}
               </button>
             </div>
+            <Planner budget={p.budget} busy={busy} send={send} />
             {status && <Tracker order={status} open={() => go("Orders")} />}
             {!chat.length && (
               <>
@@ -1229,6 +1434,43 @@ function App() {
                       {x.old.eta} min
                     </p>
                   )}
+                  {x.plan && i === chat.length - 1 && (
+                    <div className="combo">
+                      <h3>Budget Optimizer</h3>
+                      <p>
+                        {x.plan.message} · {x.plan.eta} min
+                      </p>
+                      {x.plan.items.map((d) => (
+                        <div key={d.id} className="planLine">
+                          <Plate name={d.name} />
+                          <strong>
+                            {d.quantity} × {d.name}
+                          </strong>
+                          <br />
+                          {d.restaurant} · ₹{d.price * d.quantity}
+                          {why(d, d.quantity, x)}
+                        </div>
+                      ))}
+                      <p>
+                        Already in bag ₹{x.plan.bag_total} · New items ₹
+                        {x.plan.total - x.plan.bag_total}
+                      </p>
+                      <div className="row">
+                        <b>Total ₹{x.plan.total}</b>
+                        <strong>₹{x.plan.remaining} left</strong>
+                      </div>
+                      <p>
+                        Maximises variety within ₹{x.plan.budget}. Plan valid
+                        for 5 minutes.
+                      </p>
+                      <button
+                        disabled={busy}
+                        onClick={() => send("Add plan", x.plan.plan_id)}
+                      >
+                        Add plan &amp; review →
+                      </button>
+                    </div>
+                  )}
                   {x.choices && i === chat.length - 1 && (
                     <div className="grid">
                       {x.choices.map((d, j) =>
@@ -1247,6 +1489,7 @@ function App() {
                                 " min"
                               : "+ Add",
                           x.quantity,
+                          x,
                         ),
                       )}
                     </div>
@@ -1323,32 +1566,7 @@ function App() {
       {page === "Orders" && (
         <main>
           <h2>Your orders</h2>
-          {orders.some((x) => x.status !== "CANCELLED") && (
-            <section>
-              <strong>Taste DNA · Most ordered</strong>
-              <div className="chips">
-                {Object.entries(
-                  orders
-                    .filter((o) => o.status !== "CANCELLED")
-                    .flatMap((o) => o.items)
-                    .reduce(
-                      (a, d) => ({
-                        ...a,
-                        [d.name]: (a[d.name] || 0) + d.quantity,
-                      }),
-                      {},
-                    ),
-                )
-                  .sort((a, b) => Number(b[1]) - Number(a[1]))
-                  .slice(0, 3)
-                  .map(([k, v]) => (
-                    <button key={k} onClick={() => explore(k)}>
-                      {k} × {String(v)}
-                    </button>
-                  ))}
-              </div>
-            </section>
-          )}
+          <CravingDNA orders={orders} explore={explore} />
           {!orders.length && <p>No orders yet.</p>}
           {orders.map((o) => (
             <section key={o.order_id}>

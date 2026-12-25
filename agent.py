@@ -324,7 +324,7 @@ async def model(t, meta, summary=None):
         return {}
 
 
-async def respond(t, call, meta):
+async def respond(t, call, meta, plan_id=None):
     raw = " ".join(t.lower().split()).strip(" .!?")
     t = normalise_speech(raw)
     familiar = bool(re.search(r"\b(usual|repeat|wahi purana|roz wala)\b", t))
@@ -464,6 +464,11 @@ async def respond(t, call, meta):
             )
 
     def answer(text, **kw):
+        if kw.get("choices") or kw.get("plan"):
+            kw["constraints"] = dict(budget=cap - int(strict), **filters)
+            for key in ("min_spice", "max_spice"):
+                if key in context.get("search", {}):
+                    kw["constraints"][key] = context["search"][key]
         return dict(text=prefix + text, **kw)
 
     async def preview():
@@ -531,6 +536,96 @@ async def respond(t, call, meta):
                 "Order nahi kiya. Cart wahi hai.",
             )
         )
+    if t in ("add plan", "add this plan", "plan add karo"):
+        plan = memory.get("plan")
+        if not plan or (plan_id is not None and plan_id != plan["id"]):
+            return answer("Please generate a fresh budget plan.", clarify=True)
+        if plan["expires"] <= time.time():
+            return answer("Plan expired. Please generate a new one.", clarify=True)
+        await call("add_budget_plan", plan_id=plan["id"])
+        return await preview()
+
+    if memory.get("planner_prompt") and re.fullmatch(
+        r"(?:for )?(\d{1,3}|one|two|three|four|five|ek|do|teen|chaar|paanch)(?: people| log)?",
+        t,
+    ):
+        t = memory["planner_prompt"] + " for " + t.removeprefix("for ")
+    party = re.search(
+        r"\b(\d+|one|two|three|four|five|ek|do|teen|chaar|paanch)\s+(?:people|persons?|friends?|log(?:on)?|dost|diners?)\b",
+        t,
+    )
+    optimizer = re.search(
+        r"\b(budget optimi[sz]er|plan a meal|meal plan|plan meals|optimi[sz]e budget)\b",
+        t,
+    )
+    if optimizer or party:
+        if not party:
+            party = re.search(
+                r"\bfor (\d+|one|two|three|four|five|ek|do|teen|chaar|paanch)\b", t
+            )
+        if not party:
+            save(planner_prompt=t)
+            return answer("How many people should I plan for?", clarify=True)
+        people = (
+            int(party[1])
+            if party[1].isdigit()
+            else {
+                "one": 1,
+                "two": 2,
+                "three": 3,
+                "four": 4,
+                "five": 5,
+                "ek": 1,
+                "do": 2,
+                "teen": 3,
+                "chaar": 4,
+                "paanch": 5,
+            }[party[1]]
+        )
+        if not 1 <= people <= 12:
+            return answer("Choose between 1 and 12 people.", clarify=True)
+        cap, stated, cleared = budget_change(t, cap, p["budget"])
+        if stated or cleared:
+            strict = stated and strict_limit(t, cap)
+        if cap - int(strict) < 1:
+            return answer("Please choose a positive total budget.", clarify=True)
+        if re.search(r"\b(per person|per head|each)\b", t):
+            return answer("What total budget should I use for everyone?", clarify=True)
+        args = parse(t)
+        args.pop("cheapest_first", None)
+        dessert = bool(
+            re.search(r"\b(sweets?|desserts?|meetha|mitha|mithai)\b", t)
+        ) and not re.search(r"\b(no|without|skip|bina) (sweet|dessert|meetha)", t)
+        if args.get("cuisine") == "desserts":
+            args.pop("cuisine")
+        filters = {
+            **filters,
+            **{k: args[k] for k in ("veg_only", "jain", "max_eta") if k in args},
+            "exclude": sorted(
+                set(filters.get("exclude", []) + args.get("exclude", []))
+            ),
+        }
+        context = {
+            "search": {k: args[k] for k in ("min_spice", "max_spice") if k in args}
+        }
+        save()
+        result = await call(
+            "optimize_budget",
+            people=people,
+            budget=cap - int(strict),
+            dessert=dessert,
+            **{**args, **filters},
+        )
+        if not result.get("plan_id"):
+            return answer(result["message"], refused=True, clarify=True)
+        return answer(
+            say(
+                f"Meal for {people} · ₹{result['total']} including your bag. ₹{result['remaining']} left.",
+                f"{people} logon ke liye bag mila kar ₹{result['total']}. ₹{result['remaining']} bache.",
+            ),
+            plan=result,
+        )
+
     save()
     if "track" in t or "cancel order" in t:
         if not last:
@@ -1261,7 +1356,7 @@ async def respond(t, call, meta):
     )
 
 
-async def stream(t):
+async def stream(t, plan_id=None):
     q = asyncio.Queue()
     meta = {"model": "local"}
 
@@ -1271,7 +1366,7 @@ async def stream(t):
 
     async def run():
         try:
-            res = await respond(t, call, meta)
+            res = await respond(t, call, meta, plan_id)
         except HTTPException as e:
             res = {"text": str(e.detail), "error": True}
         except Exception:

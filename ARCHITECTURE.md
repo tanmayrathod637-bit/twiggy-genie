@@ -34,3 +34,11 @@ Genie ranks dish IDs by appearances across the last 30 non-cancelled orders, new
 Browser requests use a custom same-origin header and an HttpOnly cookie scoped to /api. The server checks Origin and Fetch Metadata when supplied. The MCP endpoint accepts bearer authentication only. The one-time browser migration exchanges the former stored bearer for a separate cookie and invalidates the old token. Token export requires a browser session.
 
 The startup response combines health, profile and bag. WebP images replace the three large PNG references. Each order stream computes simulator transitions from cached receipts every two seconds. A lightweight database query checks for new orders or cancellations every four seconds, so the full history is read only at connection time and on changes.
+
+## Budget plans
+
+The planner searches the eligible catalogue before applying taste filters to savoury portions. It reserves the cheapest eligible shared dessert if requested. Among variants with the same base dish name it keeps the cheapest, breaking ties by rating and then ETA. For a fixed number of distinct dishes, the least expensive combination takes each of the cheapest distinct names once and repeats the cheapest dish for the remaining people. It adds variety while those substitutions fit the budget. Sorting dominates at O(n log n) for n eligible listings.
+
+The server stores the plan ID, original bag, chosen quantities, expiry and cap in the authenticated user's memory. Adding a plan checks the ID, expiry, bag snapshot, prices, profile and restaurant availability inside one cart transaction. The browser passes the ID it displayed to guard against a different plan in a second tab. Replacing the plan or editing the profile invalidates it. The plan ID cannot authorize a purchase.
+
+Recommendation explanations use structured tool data and the active spending and time limits. The client computes Craving DNA from the signed-in user's order snapshots, ignoring cancelled orders and counting repeated portions. The restaurant cuisine comes from catalogue metadata. Sweet dishes use a fixed list of dessert names because there is no sweetness field.
