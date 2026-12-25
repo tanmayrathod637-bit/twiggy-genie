@@ -223,7 +223,27 @@ function Tracker({ order, open }: { order: any; open?: () => void }) {
     </div>
   );
 }
+const lanes = [
+  { name: "Chaat Chowk", dish: "Pani Puri", query: "Chaat" },
+  { name: "Dosa Lane", dish: "Masala Dosa", query: "Dosa" },
+  { name: "Mithai Gali", dish: "Gulab Jamun", query: "Gulab Jamun" },
+];
 function App() {
+  const [lane, selectLane] = useState(lanes[0]);
+  const [motion, setMotion] = useState(
+    () => localStorage.getItem("twiggy-parallax") !== "off",
+  );
+  const [reduced, setReduced] = useState(
+    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const tour = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => setReduced(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+
   const [venue, selectVenue] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [sort, setSort] = useState("Recommended");
@@ -266,22 +286,64 @@ function App() {
     window.scrollTo(0, 0);
   }, [page, venue]);
   useEffect(() => {
+    const root = tour.current;
+    if (!root || reduced || !motion) return;
+    const layers = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-depth]"),
+    );
+    let frame = 0;
+    function draw() {
+      frame = 0;
+      const shifts = layers.map((el) => {
+        const box = el
+          .closest(".viewfinder,.food-tour,.stall-card")!
+          .getBoundingClientRect();
+        const offset = innerHeight / 2 - box.top - box.height / 2;
+        const limit = box.height * (el.tagName === "IMG" ? 0.13 : 0.07);
+        return Math.max(
+          -limit,
+          Math.min(limit, offset * Number(el.dataset.depth)),
+        );
+      });
+      layers.forEach((el, i) =>
+        el.style.setProperty("--shift", shifts[i] + "px"),
+      );
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    const observer = new ResizeObserver(schedule);
+    observer.observe(root);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    draw();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      layers.forEach((el) => el.style.removeProperty("--shift"));
+    };
+  }, [page, p, motion, reduced]);
+  useEffect(() => {
     if (page !== "Discover" || !p) return;
     let active = true;
-    setSpecial(null);
+    setSpecial(undefined);
     tool("search_restaurants", {
-      query: "Pani Puri",
+      query: lane.dish,
       max_price: p.budget,
       limit: 1,
     })
       .then((r) => {
-        if (active) setSpecial(r.items[0]);
+        if (active) setSpecial(r.items[0] ?? null);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setSpecial(null);
+      });
     return () => {
       active = false;
     };
-  }, [page, p]);
+  }, [page, p, lane]);
   async function refresh() {
     B(await tool("view_cart"));
   }
@@ -750,54 +812,111 @@ function App() {
               ))}
             </div>
           </div>
-          <div id="lanes" className="lanes">
-            <img
-              src="/assets/chowk.webp"
-              width={2022}
-              height={778}
-              alt="Genie’s auto at the market gates"
-            />
-            {["Chaat Chowk", "Dosa Lane", "Mithai Gali"].map((label, j) => (
-              <button
-                key={label}
-                onClick={
-                  j === 0
-                    ? () =>
+          <div className="food-tour" ref={tour}>
+            <div className="tour-inner">
+              <div className="tour-title">
+                <h2>
+                  Pick a <i>gali.</i>
+                </h2>
+                {!reduced && (
+                  <button
+                    className="motion-toggle"
+                    aria-pressed={motion}
+                    onClick={() => {
+                      setMotion(!motion);
+                      localStorage.setItem(
+                        "twiggy-parallax",
+                        motion ? "off" : "on",
+                      );
+                    }}
+                  >
+                    Parallax {motion ? "on" : "off"}
+                  </button>
+                )}
+                <span className="food-stamp">
+                  Food
+                  <br />
+                  tour
+                </span>
+              </div>
+              <div className="postcard">
+                <div className="viewfinder lanes" id="lanes">
+                  <img
+                    src="/assets/chowk.webp"
+                    width={2022}
+                    height={778}
+                    data-depth=".25"
+                    alt="Genie’s auto at the market gates"
+                  />
+                  {lanes.map((item, j) => (
+                    <button
+                      key={item.name}
+                      data-depth={[-0.13, -0.075, -0.12][j]}
+                      aria-controls="stall"
+                      onClick={() => {
+                        if (item !== lane) {
+                          setSpecial(undefined);
+                          selectLane(item);
+                        }
                         document
                           .getElementById("stall")
-                          ?.scrollIntoView({ behavior: "instant" })
-                    : () => explore(j === 1 ? "Dosa" : "Gulab Jamun")
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div id="stall" className="stall">
-            <img
-              src="/assets/stall.webp"
-              width={2021}
-              height={778}
-              alt="A street food stall at Chaat Chowk"
-            />
-            <div>
-              <small>CHAAT CHOWK</small>
-              {special ? (
-                <>
-                  <h3>{special.name}</h3>
-                  <p>
-                    {special.restaurant} · ₹{special.price} · {special.eta} min
-                  </p>
-                  <button disabled={busy} onClick={() => add(special.id)}>
-                    + Add to bag
+                          ?.scrollIntoView({
+                            behavior: motion && !reduced ? "smooth" : "instant",
+                            block: "center",
+                          });
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div id="stall" className="stall-card">
+                <div className="postcard">
+                  <div className="viewfinder">
+                    <img
+                      src="/assets/stall.webp"
+                      width={2021}
+                      height={778}
+                      data-depth=".26"
+                      alt="A lantern-lit street food stall"
+                    />
+                  </div>
+                </div>
+                <div
+                  className="food-ticket"
+                  data-depth="-.11"
+                  aria-live="polite"
+                >
+                  <small>{lane.name}</small>
+                  <h3>{special?.name ?? lane.dish}</h3>
+                  {special ? (
+                    <>
+                      <p>
+                        {special.restaurant} · ₹{special.price} · {special.eta}{" "}
+                        min
+                      </p>
+                      <button disabled={busy} onClick={() => add(special.id)}>
+                        + Add to bag
+                      </button>
+                    </>
+                  ) : (
+                    <p>
+                      {special === undefined
+                        ? "Checking the menu…"
+                        : "No match with your current filters."}
+                    </p>
+                  )}
+                  <button className="plain" onClick={() => explore(lane.query)}>
+                    Explore {lane.query} →
                   </button>
-                </>
-              ) : (
-                <h3>Find your street food fix</h3>
-              )}
-              <button className="plain" onClick={() => explore("Chaat")}>
-                Explore chaat →
-              </button>
+                </div>
+                <span
+                  className="tour-leaf"
+                  data-depth="-.28"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
           <main>

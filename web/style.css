@@ -976,70 +976,8 @@ h1 i:after,
   right: 19%;
   top: 21%;
 }
-.lanes,
-.stall {
-  position: relative;
-  overflow: hidden;
-  border-top: 4px solid var(--milk);
-}
-.lanes img,
-.stall img {
-  display: block;
-  width: 100%;
-}
-.art img,
-.lanes img,
-.stall img {
+.art img {
   height: auto;
-}
-.lanes button {
-  position: absolute;
-  translate: -50% -50%;
-  top: 40%;
-  left: 32%;
-  background: #ffea83;
-  color: var(--ink);
-  font: 900 1.9vw Fraunces;
-  padding: 0.55vw 1.6vw;
-  border: 0.22vw solid;
-  border-radius: 4vw;
-  box-shadow:
-    0 3px 0 white,
-    0 6px 16px #45052677;
-  white-space: nowrap;
-}
-.lanes button:nth-of-type(2) {
-  left: 60.5%;
-  top: 20%;
-}
-.lanes button:nth-of-type(3) {
-  left: 81%;
-  top: 42%;
-}
-.stall {
-  display: flex;
-  align-items: center;
-  background: radial-gradient(#a72550, #4b0426);
-}
-.stall img {
-  width: 81%;
-  aspect-ratio: 852/325;
-  mask-image: linear-gradient(90deg, black 89%, transparent);
-}
-.stall > div {
-  position: relative;
-  width: 24%;
-  margin-left: -9%;
-  border-radius: 24px;
-  background: var(--milk);
-  padding: 2.2%;
-  box-shadow: 0 12px 44px #42002177;
-}
-.stall button {
-  width: 100%;
-}
-.stall h3 {
-  font-size: clamp(23px, 2.6vw, 48px);
 }
 .story {
   background: linear-gradient(#ffd7db, #ffb6cb 40%, #ffd5cf);
@@ -1261,10 +1199,6 @@ aside {
   .hero {
     grid-template-columns: 40% 60%;
   }
-  .stall > div {
-    width: 29%;
-    margin-left: -12%;
-  }
 }
 @media (max-width: 850px) {
   .story,
@@ -1315,16 +1249,6 @@ aside {
     width: 100%;
     margin-bottom: 7px;
   }
-  .stall > div {
-    padding: 12px;
-  }
-  .stall p,
-  .stall h3 {
-    margin: 6px 0;
-  }
-  .stall button {
-    padding: 8px;
-  }
   .intro {
     width: 113%;
   }
@@ -1354,38 +1278,6 @@ aside {
   }
   .art img {
     mask-image: linear-gradient(transparent, black 7%, black 94%, transparent);
-  }
-  .lanes img {
-    width: 148%;
-    margin-left: -25%;
-  }
-  .lanes button {
-    left: 22%;
-    font-size: 3vw;
-    padding: 1.3vw 2vw;
-  }
-  .lanes button:nth-of-type(2) {
-    left: 64%;
-  }
-  .lanes button:nth-of-type(3) {
-    left: 88%;
-  }
-  .stall {
-    display: block;
-    padding-bottom: 18px;
-  }
-  .stall img {
-    width: 100%;
-    mask-image: none;
-  }
-  .stall > div {
-    width: 92%;
-    margin: -4% auto 0;
-    text-align: center;
-  }
-  .stall button {
-    width: auto;
-    padding: 10px 14px;
   }
   .awning {
     padding: 20px;
@@ -1470,5 +1362,318 @@ aside {
   .dish:hover,
   .dish button:hover {
     transform: none;
+  }
+}
+/* Illustrated market, with independent photo and label motion. */
+.food-tour {
+  background:
+    radial-gradient(#a85e3c21 1px, transparent 1.2px) 0 0/17px 17px,
+    var(--milk);
+  overflow: hidden;
+  padding: clamp(38px, 5vw, 78px) 0 0;
+}
+.tour-inner {
+  width: min(82%, 1120px);
+  margin: auto;
+}
+.tour-title {
+  display: flex;
+  align-items: center;
+  gap: 3vw;
+  margin-bottom: clamp(23px, 2.8vw, 46px);
+}
+.tour-title h2 {
+  font-size: clamp(38px, 5.6vw, 84px);
+  margin: 0 auto 0 0;
+}
+.food-stamp {
+  display: grid;
+  place-items: center;
+  width: clamp(62px, 7vw, 105px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  outline: 2px solid;
+  outline-offset: 4px;
+  border: 1.5px dashed;
+  background: #ffd0d7;
+  rotate: 12deg;
+  font: italic 900 clamp(15px, 1.65vw, 25px)/1 Fraunces;
+  text-align: center;
+}
+.motion-toggle {
+  background: transparent;
+  border: 1px solid;
+  color: var(--ink);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.motion-toggle[aria-pressed="true"] {
+  background: #e6f7bb;
+}
+.postcard {
+  padding: clamp(7px, 1vw, 15px);
+  background: #fffdf4;
+  box-shadow:
+    0 12px 28px #51102d20,
+    0 2px 2px #56103426;
+  border-radius: 14px;
+  rotate: -1.45deg;
+  position: relative;
+}
+.postcard:before {
+  content: "";
+  position: absolute;
+  left: 42%;
+  top: -3%;
+  width: 19%;
+  height: 9%;
+  background: repeating-linear-gradient(
+    45deg,
+    #ffca4ee6 0 6px,
+    #ffdf90ec 6px 8px
+  );
+  rotate: -5deg;
+  z-index: 3;
+  pointer-events: none;
+}
+.tour-inner > .postcard:after {
+  content: "✦";
+  position: absolute;
+  right: -4%;
+  bottom: -7%;
+  display: grid;
+  place-items: center;
+  background: #cff57a;
+  color: var(--ink);
+  font-size: clamp(23px, 3vw, 50px);
+  width: 10%;
+  aspect-ratio: 1;
+  clip-path: polygon(
+    50% 0%,
+    60% 12%,
+    75% 6%,
+    78% 22%,
+    94% 25%,
+    88% 40%,
+    100% 50%,
+    88% 60%,
+    94% 75%,
+    78% 78%,
+    75% 94%,
+    60% 88%,
+    50% 100%,
+    40% 88%,
+    25% 94%,
+    22% 78%,
+    6% 75%,
+    12% 60%,
+    0 50%,
+    12% 40%,
+    6% 25%,
+    22% 22%,
+    25% 6%,
+    40% 12%
+  );
+}
+.viewfinder {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  aspect-ratio: 2.62;
+  border-radius: 8px;
+}
+.viewfinder img {
+  position: absolute;
+  top: -14%;
+  height: 128%;
+  width: 100%;
+  left: 0;
+  object-fit: cover;
+}
+.food-tour [data-depth] {
+  translate: 0 var(--shift, 0px);
+}
+.food-tour .lanes button {
+  position: absolute;
+  top: 50%;
+  left: 24%;
+  background: #ffe988;
+  color: var(--ink);
+  border: 2px solid;
+  box-shadow: 0 3px 0 var(--ink);
+  font: 900 clamp(14px, 1.6vw, 24px) Fraunces;
+  padding: 0.5em 1em;
+  white-space: nowrap;
+  translate: -50% calc(-50% + var(--shift, 0px));
+}
+.lanes button:nth-of-type(2) {
+  left: 58%;
+  top: 35%;
+}
+.lanes button:nth-of-type(3) {
+  left: 81%;
+  top: 54%;
+}
+.stall-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: clamp(65px, 8vw, 120px) auto clamp(55px, 6vw, 88px);
+}
+.stall-card .postcard {
+  rotate: 2.25deg;
+  width: 70%;
+}
+.stall-card .postcard:before {
+  left: 9%;
+  background: repeating-linear-gradient(
+    45deg,
+    #ff99afd9 0 6px,
+    #ffc1ceee 6px 8px
+  );
+}
+.stall-card .viewfinder {
+  aspect-ratio: 1.96;
+}
+.food-ticket {
+  z-index: 1;
+  background: #ffced6;
+  width: 36%;
+  margin-left: -6%;
+  border-radius: 18px;
+  box-shadow: 0 8px 0 var(--ink);
+  rotate: -3deg;
+  border: 2px solid;
+  padding: clamp(18px, 2.5vw, 38px);
+}
+.food-ticket small {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.food-ticket h3 {
+  font-size: clamp(26px, 3vw, 48px);
+  border-top: 2px dashed #53082f55;
+  padding-top: 0.4em;
+  margin: 10px 0;
+}
+.food-ticket button {
+  width: 100%;
+  font-size: clamp(14px, 1.2vw, 19px);
+}
+.tour-leaf {
+  position: absolute;
+  top: 90%;
+  left: 3%;
+  width: clamp(23px, 3.4vw, 64px);
+  aspect-ratio: 1.85;
+  border-radius: 100% 2% 100% 2%;
+  background: linear-gradient(
+    -28deg,
+    #5b811d,
+    #92b226 47%,
+    #e9f564 50%,
+    #6d9418 51%,
+    #b3cc3e
+  );
+  rotate: 75deg;
+}
+.food-tour + main {
+  background: #ffdee1;
+  border-top: 2px solid var(--ink);
+}
+.food-tour + main h2 {
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .tour-inner {
+    width: 86%;
+  }
+  .viewfinder {
+    aspect-ratio: 1.45;
+  }
+  .food-stamp {
+    font-size: 14px;
+    width: 52px;
+  }
+  .postcard:before {
+    width: 29%;
+    left: 35%;
+  }
+  .tour-title h2 {
+    font-size: clamp(26px, 8vw, 44px);
+  }
+  .motion-toggle {
+    font-size: 12px;
+    padding: 7px;
+  }
+  .food-tour .lanes button {
+    font-size: clamp(11px, 3vw, 16px);
+    padding: 10px 6px;
+    border-width: 1.4px;
+    left: 20%;
+    top: 55%;
+  }
+  .lanes button:nth-of-type(2) {
+    left: 54%;
+    top: 25%;
+  }
+  .lanes button:nth-of-type(3) {
+    left: 80%;
+    top: 60%;
+  }
+  .stall-card {
+    display: block;
+    margin-top: 56px;
+  }
+  .stall-card .postcard {
+    width: 94%;
+  }
+  .stall-card .viewfinder {
+    aspect-ratio: 1.5;
+  }
+  .stall-card img {
+    object-position: 22% center;
+  }
+  .food-ticket {
+    width: 78%;
+    margin: -14% -1% 0 auto;
+    position: relative;
+    padding: 15px 17px;
+  }
+  .food-ticket h3 {
+    font-size: clamp(22px, 6vw, 36px);
+    margin: 8px 0;
+  }
+  .food-ticket button {
+    padding: 9px;
+  }
+  .food-ticket p {
+    font-size: 14px;
+    margin: 8px 0;
+  }
+  .food-ticket small {
+    font-size: 11px;
+  }
+  .tour-leaf {
+    top: 86%;
+    left: 9%;
+  }
+}
+@media (max-width: 360px) {
+  .tour-title {
+    gap: 7px;
+  }
+  .tour-title h2 {
+    font-size: 23px;
+  }
+  .food-stamp {
+    width: 43px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .motion-toggle {
+    font-size: 11px;
+    padding: 7px 5px;
+    white-space: nowrap;
   }
 }
